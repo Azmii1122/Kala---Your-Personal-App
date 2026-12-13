@@ -1,0 +1,22 @@
+name = "kala-push-worker"
+main = "src/index.ts"
+compatibility_date = "2025-03-01"
+
+# Cloudflare KV Namespace untuk menyimpan push subscription + rutinitas tipis
+# Buat dengan: npx wrangler kv namespace create KALA_KV
+# Lalu ganti id di bawah dengan id hasil output Wrangler.
+[[kv_namespaces]]
+binding = "KALA_KV"
+id = "74c882a551dc48248b674417fb0d44a4"
+
+# Dual Cron Triggers (Split Notification Architecture):
+# 1. "0 0 * * *"    -> 00:00 UTC (07:00 WIB) Morning Briefing Zero-Data Ping
+# 2. "*/15 * * * *" -> Tiap 15 menit cek pengingat rutinitas di Cloudflare KV
+[triggers]
+crons = ["0 0 * * *", "*/15 * * * *"]
+
+[vars]
+# Ganti dengan email/URL kontak Anda sesuai standar VAPID (RFC 8292)
+VAPID_SUBJECT = "mailto:azmii201122@gmail.com"
+# Ganti dengan URL origin PWA Anda saat production (atau "*" saat testing)
+ALLOWED_ORIGIN = "*"

@@ -1,0 +1,109 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+:root {
+  color-scheme: dark;
+  --kala-bg: #141715;
+  --kala-surface: #1D221F;
+  --kala-surface-alt: #242C26;
+  --kala-border: #2C332E;
+  --kala-text: #E3E7E4;
+  --kala-muted: #8B948D;
+  --kala-accent: #8FA893;
+  --kala-accent-fg: #141715;
+  --kala-accent-rgb: 143, 168, 147;
+  --kala-urgent: #C45C5C;
+  --kala-warning: #C7A052;
+  --kala-safe: #5E9E76;
+  --kala-backdrop: rgba(9, 11, 10, 0.80);
+
+  background-color: var(--kala-bg);
+  color: var(--kala-text);
+}
+
+html,
+body {
+  background-color: var(--kala-bg);
+  color: var(--kala-text);
+  font-family: var(--font-sans);
+  overscroll-behavior-y: none;
+  -webkit-tap-highlight-color: transparent;
+  margin: 0;
+  padding: 0;
+}
+
+/* iOS Safe Area Helpers */
+.safe-top {
+  padding-top: max(1rem, env(safe-area-inset-top));
+}
+
+.safe-bottom {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.safe-bottom-sheet {
+  padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
+}
+
+/* Strictly enforce >= 16px on all form controls to prevent iOS Safari auto-zoom */
+input,
+select,
+textarea {
+  font-size: 16px;
+}
+
+/* Hide scrollbars cleanly for horizontal snap carousel & day selector */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Flat solid custom range slider matching theme variables */
+input[type="range"].kala-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 9999px;
+  outline: none;
+  cursor: pointer;
+}
+
+input[type="range"].kala-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background-color: var(--kala-accent);
+  border: 2px solid var(--kala-bg);
+  cursor: pointer;
+}
+
+input[type="range"].kala-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background-color: var(--kala-accent);
+  border: 2px solid var(--kala-bg);
+  cursor: pointer;
+}
+
+/* Native date/time picker icon visibility for dark themes */
+:root[data-theme]:not([data-theme="warm-paper"]) input[type="date"]::-webkit-calendar-picker-indicator,
+:root[data-theme]:not([data-theme="warm-paper"]) input[type="time"]::-webkit-calendar-picker-indicator {
+  filter: invert(86%) sepia(4%) saturate(180%) hue-rotate(80deg) brightness(95%) contrast(90%);
+  cursor: pointer;
+  opacity: 0.85;
+}
+
+:root[data-theme="warm-paper"] input[type="date"]::-webkit-calendar-picker-indicator,
+:root[data-theme="warm-paper"] input[type="time"]::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.75;
+}

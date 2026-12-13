@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+worker/node_modules/
+
+# Build outputs
+dist/
+worker/dist/
+.wrangler/
+
+# Environment & Secrets (NEVER commit VAPID private keys or .env!)
+.env
+.env.local
+.env.*.local
+worker/.dev.vars
+
+# Editor & OS
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/

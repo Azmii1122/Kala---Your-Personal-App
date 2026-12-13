@@ -1,0 +1,17 @@
+{
+  "name": "kala-push-worker",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --test-scheduled",
+    "deploy": "wrangler deploy",
+    "generate-vapid": "node scripts/generate-vapid.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250310.0",
+    "typescript": "^5.7.2",
+    "wrangler": "^3.114.0"
+  }
+}
