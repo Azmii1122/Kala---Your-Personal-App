@@ -161,6 +161,39 @@ async function resolveVapidKey(
   return data.vapidPublicKey;
 }
 
+function uint8ArraysEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+async function getCurrentBrowserSubscriptionJson(): Promise<{
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+} | null> {
+  if (!isWebPushSupported()) return null;
+  try {
+    const registration = await navigator.serviceWorker.ready;
+    const subscription = await registration.pushManager.getSubscription();
+    if (!subscription) return null;
+    const subJson = subscription.toJSON();
+    if (!subJson.endpoint || !subJson.keys?.p256dh || !subJson.keys?.auth) {
+      return null;
+    }
+    return {
+      endpoint: subJson.endpoint,
+      keys: {
+        p256dh: subJson.keys.p256dh,
+        auth: subJson.keys.auth,
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * MUST be invoked directly inside a user tap/click handler (iOS Safari requirement).
  */
@@ -192,12 +225,23 @@ export async function enablePushNotifications(
   const vapidPublicKey = await resolveVapidKey(cleanWorkerUrl, vapidKeyInput);
   await savePushServerConfig(cleanWorkerUrl, vapidPublicKey);
 
+  const expectedKeyBytes = urlBase64ToUint8Array(vapidPublicKey);
   const registration = await navigator.serviceWorker.ready;
   let subscription = await registration.pushManager.getSubscription();
+
+  // If browser holds a subscription signed with a different VAPID key, refresh it cleanly
+  if (subscription && subscription.options?.applicationServerKey) {
+    const existingKeyBytes = new Uint8Array(subscription.options.applicationServerKey);
+    if (!uint8ArraysEqual(existingKeyBytes, expectedKeyBytes)) {
+      await subscription.unsubscribe().catch(() => {});
+      subscription = null;
+    }
+  }
+
   if (!subscription) {
     subscription = await registration.pushManager.subscribe({
       userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
+      applicationServerKey: expectedKeyBytes,
     });
   }
 
@@ -253,7 +297,10 @@ export async function syncThinRoutinesToWorker(): Promise<number | null> {
   if (!settings.enabled || !settings.workerUrl) return null;
 
   const deviceId = await getOrCreateDeviceId();
-  const schedules = await db.recurring_schedules.toArray();
+  const [schedules, subscription] = await Promise.all([
+    db.recurring_schedules.toArray(),
+    getCurrentBrowserSubscriptionJson(),
+  ]);
   const thinRoutines = extractThinRoutines(schedules);
 
   const res = await fetch(`${normalizeWorkerUrl(settings.workerUrl)}/api/push/sync-routines`, {
@@ -261,6 +308,7 @@ export async function syncThinRoutinesToWorker(): Promise<number | null> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       deviceId,
+      subscription,
       timezoneOffset: getLocalTimezoneOffsetHours(),
       routines: thinRoutines,
     }),
@@ -343,6 +391,7 @@ export async function sendLocalBriefingPreview(): Promise<void> {
 
 /**
  * Triggers a real end-to-end Web Push from Cloudflare Worker to this device.
+ * Sends current browser PushSubscription so KV eventual consistency never causes 404.
  */
 export async function sendRemoteTestPush(
   mode: 'morning' | 'routine' = 'morning'
@@ -351,12 +400,22 @@ export async function sendRemoteTestPush(
   if (!settings.enabled || !settings.workerUrl) {
     throw new Error('Aktifkan notifikasi dengan URL Cloudflare Worker terlebih dahulu.');
   }
-  const deviceId = await getOrCreateDeviceId();
+  const [deviceId, schedules, subscription] = await Promise.all([
+    getOrCreateDeviceId(),
+    db.recurring_schedules.toArray(),
+    getCurrentBrowserSubscriptionJson(),
+  ]);
 
   const res = await fetch(`${normalizeWorkerUrl(settings.workerUrl)}/api/push/test`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ deviceId, mode }),
+    body: JSON.stringify({
+      deviceId,
+      mode,
+      subscription,
+      timezoneOffset: getLocalTimezoneOffsetHours(),
+      routines: extractThinRoutines(schedules),
+    }),
   });
 
   const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };

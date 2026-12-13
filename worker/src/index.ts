@@ -327,7 +327,10 @@ export default {
 
         const key = `${DEVICE_PREFIX}${deviceId}`;
         const existing = await env.KALA_KV.get<DevicePushRecord>(key, 'json');
-        if (!existing) {
+        const fallbackSubscription = sanitizeSubscription(body.subscription);
+        const subscription = existing?.subscription ?? fallbackSubscription;
+
+        if (!subscription) {
           return jsonResponse(
             { ok: false, error: 'Perangkat belum terdaftar untuk notifikasi.' },
             env,
@@ -339,10 +342,11 @@ export default {
         const timezoneOffset =
           body.timezoneOffset !== undefined
             ? sanitizeTimezoneOffset(body.timezoneOffset)
-            : existing.timezoneOffset;
+            : existing?.timezoneOffset ?? 7;
 
         const updated: DevicePushRecord = {
-          ...existing,
+          deviceId,
+          subscription,
           timezoneOffset,
           routines,
           updatedAt: new Date().toISOString(),
@@ -382,9 +386,28 @@ export default {
 
         const key = `${DEVICE_PREFIX}${deviceId}`;
         const existing = await env.KALA_KV.get<DevicePushRecord>(key, 'json');
-        if (!existing) {
+        const fallbackSubscription = sanitizeSubscription(body.subscription);
+
+        // Self-heal if Cloudflare KV has not propagated yet or record was pruned
+        let activeRecord: DevicePushRecord | null = existing;
+        if (!activeRecord && fallbackSubscription) {
+          activeRecord = {
+            deviceId,
+            subscription: fallbackSubscription,
+            timezoneOffset: sanitizeTimezoneOffset(body.timezoneOffset),
+            routines: sanitizeThinRoutines(body.routines),
+            updatedAt: new Date().toISOString(),
+          };
+          await env.KALA_KV.put(key, JSON.stringify(activeRecord));
+        }
+
+        if (!activeRecord) {
           return jsonResponse(
-            { ok: false, error: 'Perangkat belum terdaftar di server push.' },
+            {
+              ok: false,
+              error:
+                'Perangkat belum terdaftar di server push. Nonaktifkan lalu aktifkan ulang notifikasi.',
+            },
             env,
             404
           );
@@ -395,17 +418,20 @@ export default {
           mode === 'routine'
             ? {
                 type: 'ROUTINE_REMINDER',
-                title: existing.routines[0]?.title || 'Contoh Jadwal Rutin',
-                startTime: existing.routines[0]?.startTime || '13:00',
+                title: activeRecord.routines[0]?.title || 'Contoh Jadwal Rutin',
+                startTime: activeRecord.routines[0]?.startTime || '13:00',
                 minutesUntil: 15,
               }
             : { type: 'MORNING_PING', isTest: true };
 
-        const result = await sendWebPush(existing.subscription, payload, vapid, 300);
+        const result = await sendWebPush(activeRecord.subscription, payload, vapid, 300);
         if (result.gone) {
           await env.KALA_KV.delete(key);
           return jsonResponse(
-            { ok: false, error: 'Subscription sudah kedaluwarsa. Aktifkan ulang notifikasi.' },
+            {
+              ok: false,
+              error: `Subscription kedaluwarsa (${result.status}). Nonaktifkan lalu aktifkan ulang notifikasi.`,
+            },
             env,
             410
           );

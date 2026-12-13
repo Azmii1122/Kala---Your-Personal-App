@@ -19,4 +19,4 @@ crons = ["0 0 * * *", "*/15 * * * *"]
 # Ganti dengan email/URL kontak Anda sesuai standar VAPID (RFC 8292)
 VAPID_SUBJECT = "mailto:azmii201122@gmail.com"
 # Ganti dengan URL origin PWA Anda saat production (atau "*" saat testing)
-ALLOWED_ORIGIN = "*"
+ALLOWED_ORIGIN = "https://kala-rere.vercel.app"
