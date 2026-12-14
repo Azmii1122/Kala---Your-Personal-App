@@ -1,7 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, type PriorityItem, type RecurringSchedule } from './db';
-import { getTodayDateString } from './utils/date';
+import {
+  db,
+  type PriorityItem,
+  type RecurringSchedule,
+  type ScheduleCategory,
+} from './db';
+import { formatLocalTimeString, getTodayDateString } from './utils/date';
 import {
   DEFAULT_THEME_ID,
   applyThemeToDocument,
@@ -13,6 +18,15 @@ import {
   extractThinRoutines,
   syncThinRoutinesToWorker,
 } from './utils/notifications';
+import { computeChillStreak } from './utils/streak';
+import { supabase } from './lib/supabase';
+import {
+  extractCloudUserInfo,
+  pullCloudToLocal,
+  pushLocalToCloud,
+  type CloudSyncStatus,
+  type CloudUserInfo,
+} from './utils/cloudSync';
 import { BottomNav, type ActiveTab } from './components/BottomNav';
 import { TodayView } from './components/TodayView';
 import { AllPrioritiesView } from './components/AllPrioritiesView';
@@ -55,6 +69,16 @@ export default function App() {
   const [themeId, setThemeId] = useState<ThemeId>(() => readCachedThemeId());
   const [pushEnabled, setPushEnabled] = useState(false);
 
+  // Supabase Auth & Hybrid Cloud Sync state
+  const [cloudUser, setCloudUser] = useState<CloudUserInfo | null>(null);
+  const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>('idle');
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [lastSyncedTime, setLastSyncedTime] = useState<string | null>(null);
+
+  const isHydratingFromCloudRef = useRef(false);
+  const cloudReadyRef = useRef(false);
+  const lastCloudSignatureRef = useRef<string | null>(null);
+
   const [sheet, setSheet] = useState<SheetConfig>({
     open: false,
     initialMode: 'priority',
@@ -62,16 +86,50 @@ export default function App() {
     editingSchedule: null,
   });
 
-  // Watch ONLY recurring_schedules (never priorities!) for debounced auto-sync to Cloudflare KV
+  // Live Dexie watchers
   const watchedSchedules = useLiveQuery(() => db.recurring_schedules.toArray(), []);
-  const lastSyncedSignatureRef = useRef<string | null>(null);
+  const watchedPriorities = useLiveQuery(() => db.priorities.toArray(), []);
+  const watchedAbsences = useLiveQuery(() => db.course_absences.toArray(), []);
+  const watchedLogs = useLiveQuery(() => db.activity_logs.toArray(), []);
+  const lastPushRoutineSignatureRef = useRef<string | null>(null);
 
-  // Apply theme CSS custom properties immediately on mount & whenever themeId changes
+  const currentStreak = useMemo(
+    () => computeChillStreak(watchedLogs ?? [], getTodayDateString()).currentStreak,
+    [watchedLogs]
+  );
+
+  // Build deterministic signature of local data to detect changes for Cloud Auto-Sync
+  const localDataSignature = useMemo(() => {
+    if (
+      watchedSchedules === undefined ||
+      watchedPriorities === undefined ||
+      watchedAbsences === undefined ||
+      watchedLogs === undefined
+    ) {
+      return null;
+    }
+    return JSON.stringify({
+      userName,
+      themeId,
+      watchedSchedules,
+      watchedPriorities,
+      watchedAbsences,
+      watchedLogs,
+    });
+  }, [
+    userName,
+    themeId,
+    watchedSchedules,
+    watchedPriorities,
+    watchedAbsences,
+    watchedLogs,
+  ]);
+
   useEffect(() => {
     applyThemeToDocument(getThemeById(themeId));
   }, [themeId]);
 
-  // Hydrate user profile preferences from IndexedDB settings table
+  // Hydrate local settings on mount
   useEffect(() => {
     let cancelled = false;
     Promise.all([
@@ -90,7 +148,7 @@ export default function App() {
           try {
             window.localStorage.setItem(LS_THEME_CACHE, resolved);
           } catch {
-            // Ignore localStorage failures in restricted environments
+            // Ignore
           }
         }
         setPushEnabled(pushEntry?.value === true);
@@ -104,21 +162,190 @@ export default function App() {
     };
   }, []);
 
-  // Automatically sync minimalist thin routines to Cloudflare KV whenever recurring_schedules changes
+  // Run initial cloud hydration (or first-time local-to-cloud migration) when user signs in
+  const hydrateSessionFromCloud = useCallback(async (userInfo: CloudUserInfo) => {
+    if (!navigator.onLine) {
+      setSyncStatus('offline');
+      cloudReadyRef.current = true;
+      return;
+    }
+
+    setSyncStatus('syncing');
+    setSyncError(null);
+    isHydratingFromCloudRef.current = true;
+
+    try {
+      const pullResult = await pullCloudToLocal(userInfo);
+      if (pullResult.hadCloudData) {
+        if (pullResult.profileName) {
+          setUserName(pullResult.profileName);
+        }
+        setThemeId(pullResult.profileThemeId);
+        try {
+          window.localStorage.setItem(LS_THEME_CACHE, pullResult.profileThemeId);
+        } catch {
+          // Ignore
+        }
+      } else {
+        // First time this Google account logs in: seamlessly migrate any existing local data to Supabase!
+        const existingName = await db.settings.get(SETTING_USER_NAME);
+        if (
+          (!existingName || typeof existingName.value !== 'string' || !existingName.value.trim()) &&
+          userInfo.fullName
+        ) {
+          setUserName(userInfo.fullName);
+          await db.settings.put({ key: SETTING_USER_NAME, value: userInfo.fullName });
+        }
+        await pushLocalToCloud(userInfo);
+      }
+
+      setSyncStatus('synced');
+      setLastSyncedTime(formatLocalTimeString(new Date()));
+      cloudReadyRef.current = true;
+    } catch (err) {
+      setSyncStatus('error');
+      setSyncError(err instanceof Error ? err.message : 'Gagal sinkronisasi cloud.');
+      cloudReadyRef.current = true;
+    } finally {
+      window.setTimeout(() => {
+        isHydratingFromCloudRef.current = false;
+      }, 400);
+    }
+  }, []);
+
+  // Subscribe to Supabase Auth session state
+  useEffect(() => {
+    if (!supabase) return;
+    let active = true;
+
+    supabase.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      if (data.session?.user) {
+        const info = extractCloudUserInfo(data.session.user);
+        setCloudUser(info);
+        void hydrateSessionFromCloud(info);
+      }
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!active) return;
+      if (session?.user) {
+        const info = extractCloudUserInfo(session.user);
+        setCloudUser(info);
+        if (event === 'SIGNED_IN') {
+          void hydrateSessionFromCloud(info);
+        }
+      } else {
+        setCloudUser(null);
+        cloudReadyRef.current = false;
+        lastCloudSignatureRef.current = null;
+        setSyncStatus('idle');
+        setSyncError(null);
+      }
+    });
+
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
+  }, [hydrateSessionFromCloud]);
+
+  // Debounced automatic push to Supabase whenever local data changes while signed in
+  useEffect(() => {
+    if (!cloudUser || !cloudReadyRef.current || !localDataSignature) return;
+
+    if (isHydratingFromCloudRef.current) {
+      lastCloudSignatureRef.current = localDataSignature;
+      return;
+    }
+
+    if (lastCloudSignatureRef.current === null) {
+      lastCloudSignatureRef.current = localDataSignature;
+      return;
+    }
+    if (lastCloudSignatureRef.current === localDataSignature) return;
+
+    if (!navigator.onLine) {
+      setSyncStatus('offline');
+      return;
+    }
+
+    const timer = window.setTimeout(async () => {
+      lastCloudSignatureRef.current = localDataSignature;
+      setSyncStatus('syncing');
+      setSyncError(null);
+      try {
+        await pushLocalToCloud(cloudUser);
+        setSyncStatus('synced');
+        setLastSyncedTime(formatLocalTimeString(new Date()));
+      } catch (err) {
+        setSyncStatus('error');
+        setSyncError(
+          err instanceof Error ? err.message : 'Gagal menyimpan perubahan ke cloud.'
+        );
+      }
+    }, 1200);
+
+    return () => window.clearTimeout(timer);
+  }, [cloudUser, localDataSignature]);
+
+  // Pull latest cloud state on window focus / reconnect for multi-device sync
+  useEffect(() => {
+    if (!cloudUser) return;
+
+    const handleOnline = () => {
+      void hydrateSessionFromCloud(cloudUser);
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine && cloudReadyRef.current) {
+        void hydrateSessionFromCloud(cloudUser);
+      }
+    };
+
+    window.addEventListener('online', handleOnline);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [cloudUser, hydrateSessionFromCloud]);
+
+  // Manual cloud sync controls in ProfileView
+  const handleManualCloudSync = useCallback(async () => {
+    if (!cloudUser) return;
+    setSyncStatus('syncing');
+    setSyncError(null);
+    try {
+      await pushLocalToCloud(cloudUser);
+      setSyncStatus('synced');
+      setLastSyncedTime(formatLocalTimeString(new Date()));
+    } catch (err) {
+      setSyncStatus('error');
+      setSyncError(err instanceof Error ? err.message : 'Gagal upload ke cloud.');
+    }
+  }, [cloudUser]);
+
+  const handleManualCloudPull = useCallback(async () => {
+    if (!cloudUser) return;
+    await hydrateSessionFromCloud(cloudUser);
+  }, [cloudUser, hydrateSessionFromCloud]);
+
+  // Auto-sync minimalist thin routines to Cloudflare KV for 15-min push reminders
   useEffect(() => {
     if (!pushEnabled || watchedSchedules === undefined) return;
 
     const thinSignature = JSON.stringify(extractThinRoutines(watchedSchedules));
-    if (lastSyncedSignatureRef.current === null) {
-      lastSyncedSignatureRef.current = thinSignature;
+    if (lastPushRoutineSignatureRef.current === null) {
+      lastPushRoutineSignatureRef.current = thinSignature;
       return;
     }
-    if (lastSyncedSignatureRef.current === thinSignature) return;
+    if (lastPushRoutineSignatureRef.current === thinSignature) return;
 
     const timer = window.setTimeout(() => {
-      lastSyncedSignatureRef.current = thinSignature;
+      lastPushRoutineSignatureRef.current = thinSignature;
       syncThinRoutinesToWorker().catch(() => {
-        // Silent background retry next change; user remains offline-safe
+        // Silent background retry next change
       });
     }, 600);
 
@@ -144,6 +371,10 @@ export default function App() {
   const [deletedNote, setDeletedNote] = useState<PriorityItem | null>(null);
   const undoTimerRef = useRef<number | null>(null);
 
+  // Micro-celebration / status toast
+  const [celebrationMsg, setCelebrationMsg] = useState<string | null>(null);
+  const celebTimerRef = useRef<number | null>(null);
+
   const clearUndoTimer = useCallback(() => {
     if (undoTimerRef.current !== null) {
       window.clearTimeout(undoTimerRef.current);
@@ -151,20 +382,44 @@ export default function App() {
     }
   }, []);
 
+  const clearCelebTimer = useCallback(() => {
+    if (celebTimerRef.current !== null) {
+      window.clearTimeout(celebTimerRef.current);
+      celebTimerRef.current = null;
+    }
+  }, []);
+
   useEffect(() => {
-    return () => clearUndoTimer();
-  }, [clearUndoTimer]);
+    return () => {
+      clearUndoTimer();
+      clearCelebTimer();
+    };
+  }, [clearUndoTimer, clearCelebTimer]);
 
   const handleNoteDeleted = useCallback(
     (note: PriorityItem) => {
       clearUndoTimer();
+      clearCelebTimer();
+      setCelebrationMsg(null);
       setDeletedNote(note);
       undoTimerRef.current = window.setTimeout(() => {
         setDeletedNote(null);
         undoTimerRef.current = null;
       }, 3000);
     },
-    [clearUndoTimer]
+    [clearUndoTimer, clearCelebTimer]
+  );
+
+  const handleCelebration = useCallback(
+    (message: string) => {
+      clearCelebTimer();
+      setCelebrationMsg(message);
+      celebTimerRef.current = window.setTimeout(() => {
+        setCelebrationMsg(null);
+        celebTimerRef.current = null;
+      }, 3000);
+    },
+    [clearCelebTimer]
   );
 
   const handleUndoDeleteNote = useCallback(async () => {
@@ -183,7 +438,7 @@ export default function App() {
   const openQuickAdd = () => {
     setSheet({
       open: true,
-      initialMode: activeTab === 'rutin' ? 'schedule' : 'priority',
+      initialMode: activeTab === 'rutin' ? 'course' : 'priority',
       initialDueDate:
         activeTab === 'calendar' ? selectedCalendarDate : getTodayDateString(),
       initialDayOfWeek: new Date().getDay(),
@@ -192,10 +447,13 @@ export default function App() {
     });
   };
 
-  const openAddScheduleForDay = (dayOfWeek: number) => {
+  const openAddScheduleForDay = (
+    dayOfWeek: number,
+    category: ScheduleCategory = 'course'
+  ) => {
     setSheet({
       open: true,
-      initialMode: 'schedule',
+      initialMode: category,
       initialDayOfWeek: dayOfWeek,
       editingPriority: null,
       editingSchedule: null,
@@ -205,7 +463,7 @@ export default function App() {
   const openEditSchedule = (schedule: RecurringSchedule) => {
     setSheet({
       open: true,
-      initialMode: 'schedule',
+      initialMode: schedule.category === 'course' ? 'course' : 'routine',
       editingPriority: null,
       editingSchedule: schedule,
     });
@@ -226,64 +484,85 @@ export default function App() {
 
   return (
     <div className="min-h-dvh bg-[var(--kala-bg)] text-[var(--kala-text)]">
-      <main className="max-w-[430px] mx-auto min-h-dvh relative">
-        {activeTab === 'today' && !showAllPriorities && (
-          <TodayView
-            userName={userName}
-            onOpenProfile={() => handleSelectTab('profile')}
-            onOpenAllPriorities={() => setShowAllPriorities(true)}
-            onEditSchedule={openEditSchedule}
-            onEditPriority={openEditPriority}
-            onNoteDeleted={handleNoteDeleted}
-            onOpenQuickAdd={openQuickAdd}
-          />
-        )}
+      <div className="md:pl-[236px] lg:pl-[256px] min-h-dvh">
+        <main className="max-w-[430px] md:max-w-[1120px] mx-auto min-h-dvh relative">
+          {activeTab === 'today' && !showAllPriorities && (
+            <TodayView
+              userName={userName}
+              onOpenProfile={() => handleSelectTab('profile')}
+              onOpenAllPriorities={() => setShowAllPriorities(true)}
+              onOpenRutin={() => handleSelectTab('rutin')}
+              onEditSchedule={openEditSchedule}
+              onEditPriority={openEditPriority}
+              onNoteDeleted={handleNoteDeleted}
+              onCelebration={handleCelebration}
+              onOpenQuickAdd={openQuickAdd}
+            />
+          )}
 
-        {activeTab === 'today' && showAllPriorities && (
-          <AllPrioritiesView
-            onBack={() => setShowAllPriorities(false)}
-            onEditPriority={openEditPriority}
-            onNoteDeleted={handleNoteDeleted}
-          />
-        )}
+          {activeTab === 'today' && showAllPriorities && (
+            <AllPrioritiesView
+              onBack={() => setShowAllPriorities(false)}
+              onEditPriority={openEditPriority}
+              onNoteDeleted={handleNoteDeleted}
+              onCelebration={handleCelebration}
+            />
+          )}
 
-        {activeTab === 'rutin' && (
-          <RutinView
-            onEditSchedule={openEditSchedule}
-            onAddScheduleForDay={openAddScheduleForDay}
-          />
-        )}
+          {activeTab === 'rutin' && (
+            <RutinView
+              onEditSchedule={openEditSchedule}
+              onAddScheduleForDay={openAddScheduleForDay}
+            />
+          )}
 
-        {activeTab === 'calendar' && (
-          <CalendarView
-            selectedDate={selectedCalendarDate}
-            onSelectDate={setSelectedCalendarDate}
-            onEditSchedule={openEditSchedule}
-            onEditPriority={openEditPriority}
-          />
-        )}
+          {activeTab === 'calendar' && (
+            <CalendarView
+              selectedDate={selectedCalendarDate}
+              onSelectDate={setSelectedCalendarDate}
+              onEditSchedule={openEditSchedule}
+              onEditPriority={openEditPriority}
+            />
+          )}
 
-        {activeTab === 'profile' && (
-          <ProfileView
-            userName={userName}
-            activeThemeId={themeId}
-            onSaveUserName={handleSaveUserName}
-            onSelectTheme={handleSelectTheme}
-            onPushEnabledChange={setPushEnabled}
-          />
-        )}
-      </main>
+          {activeTab === 'profile' && (
+            <ProfileView
+              userName={userName}
+              activeThemeId={themeId}
+              cloudUser={cloudUser}
+              syncStatus={syncStatus}
+              syncError={syncError}
+              lastSyncedTime={lastSyncedTime}
+              onSaveUserName={handleSaveUserName}
+              onSelectTheme={handleSelectTheme}
+              onPushEnabledChange={setPushEnabled}
+              onManualCloudSync={handleManualCloudSync}
+              onManualCloudPull={handleManualCloudPull}
+            />
+          )}
+        </main>
+      </div>
 
+      {/* Note Undo Toast takes priority; otherwise show Chill Celebration Toast */}
       <UndoToast
         visible={deletedNote !== null}
         message="Catatan dihapus"
         onUndo={handleUndoDeleteNote}
       />
 
+      <UndoToast
+        visible={deletedNote === null && celebrationMsg !== null}
+        message={celebrationMsg ?? ''}
+      />
+
       <BottomNav
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
         onOpenQuickAdd={openQuickAdd}
+        userName={userName}
+        userAvatarUrl={cloudUser?.avatarUrl ?? null}
+        cloudSynced={cloudUser !== null}
+        currentStreak={currentStreak}
       />
 
       <QuickAddSheet

@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowLeft, Search, X } from 'lucide-react';
 import { db, type PriorityItem } from '../db';
 import { getPriorityUrgencyInfo, getTodayDateString } from '../utils/date';
+import { recordDailyActivity } from '../utils/streak';
 import { PriorityCard } from './PriorityCard';
 
 type PriorityFilter = 'all' | 'urgent' | 'task' | 'note';
@@ -11,12 +12,14 @@ interface AllPrioritiesViewProps {
   onBack: () => void;
   onEditPriority: (priority: PriorityItem) => void;
   onNoteDeleted: (deletedNote: PriorityItem) => void;
+  onCelebration: (message: string) => void;
 }
 
 export function AllPrioritiesView({
   onBack,
   onEditPriority,
   onNoteDeleted,
+  onCelebration,
 }: AllPrioritiesViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [filter, setFilter] = useState<PriorityFilter>('all');
@@ -84,18 +87,29 @@ export function AllPrioritiesView({
     ].filter((g) => g.items.length > 0);
   }, [filteredPriorities, todayStr]);
 
-  const handleProgressChange = async (id: number | undefined, value: number) => {
+  const handleProgressChange = async (
+    id: number | undefined,
+    value: number,
+    prevValue: number
+  ) => {
     if (id === undefined) return;
     const clamped = Math.max(0, Math.min(100, Math.round(value)));
     await db.priorities.update(id, {
       progress: clamped,
       isCompleted: clamped === 100,
     });
+    if (clamped > prevValue) {
+      await recordDailyActivity(todayStr);
+    }
+    if (clamped === 100 && prevValue < 100) {
+      onCelebration('Keren! 1 tugas beres 100% — streak terjaga.');
+    }
   };
 
   const handleCheckNote = async (note: PriorityItem) => {
     if (note.id === undefined) return;
     await db.priorities.delete(note.id);
+    await recordDailyActivity(todayStr);
     onNoteDeleted(note);
   };
 
@@ -113,20 +127,20 @@ export function AllPrioritiesView({
   ];
 
   return (
-    <div className="pb-28">
+    <div className="pb-32 md:pb-12">
       {/* Header */}
-      <header className="safe-top px-4 pb-3 flex items-center gap-2">
+      <header className="safe-top px-4 md:px-6 pb-3 flex items-center gap-2">
         <button
           type="button"
           onClick={onBack}
           aria-label="Kembali ke Today"
-          className="min-w-[44px] min-h-[44px] -ml-2 flex items-center justify-center rounded-xl text-[var(--kala-muted)] active:text-[var(--kala-text)] active:bg-[var(--kala-surface)]"
+          className="min-w-[44px] min-h-[44px] -ml-1 flex items-center justify-center rounded-2xl kala-pill text-[var(--kala-muted)] active:text-[var(--kala-text)]"
         >
           <ArrowLeft className="w-5 h-5" />
         </button>
 
-        <div className="min-w-0 flex-1">
-          <h1 className="text-[22px] leading-tight font-bold text-[var(--kala-text)]">
+        <div className="min-w-0 flex-1 pl-1">
+          <h1 className="text-[22px] md:text-[26px] leading-tight font-extrabold text-[var(--kala-text)]">
             Semua Prioritas
           </h1>
           <p className="text-xs text-[var(--kala-muted)] tabular-nums mt-0.5">
@@ -135,16 +149,16 @@ export function AllPrioritiesView({
         </div>
       </header>
 
-      {/* Search Bar */}
-      <div className="px-4 mb-3">
-        <div className="relative flex items-center">
+      {/* Search & Filter Row */}
+      <div className="px-4 md:px-6 mb-5 flex flex-col md:flex-row md:items-center gap-3">
+        <div className="relative flex items-center flex-1 max-w-[460px]">
           <Search className="w-4 h-4 text-[var(--kala-muted)] absolute left-3.5 pointer-events-none" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Cari tugas atau catatan..."
-            className="w-full min-h-[48px] bg-[var(--kala-surface)] border border-[var(--kala-border)] rounded-2xl pl-10 pr-11 text-base text-[var(--kala-text)] placeholder:text-[var(--kala-muted)] focus:outline-none focus:border-[var(--kala-accent)]"
+            className="w-full min-h-[48px] kala-recessed border border-[var(--kala-border)] rounded-2xl pl-10 pr-11 text-base text-[var(--kala-text)] placeholder:text-[var(--kala-muted)] focus:outline-none focus:border-[var(--kala-accent)]"
           />
           {searchQuery && (
             <button
@@ -157,10 +171,7 @@ export function AllPrioritiesView({
             </button>
           )}
         </div>
-      </div>
 
-      {/* Filter Pills */}
-      <div className="px-4 mb-5">
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
           {filterChips.map((chip) => {
             const active = filter === chip.id;
@@ -169,10 +180,10 @@ export function AllPrioritiesView({
                 key={chip.id}
                 type="button"
                 onClick={() => setFilter(chip.id)}
-                className={`min-h-[44px] px-4 rounded-xl border text-xs font-semibold shrink-0 transition-colors ${
+                className={`min-h-[44px] px-4 rounded-xl border text-xs font-bold shrink-0 transition-colors ${
                   active
-                    ? 'bg-[var(--kala-accent)] border-[var(--kala-accent)] text-[var(--kala-accent-fg)]'
-                    : 'bg-[var(--kala-surface)] border-[var(--kala-border)] text-[var(--kala-muted)] active:text-[var(--kala-text)]'
+                    ? 'kala-fab border-transparent'
+                    : 'kala-card text-[var(--kala-muted)] active:text-[var(--kala-text)]'
                 }`}
               >
                 {chip.label}
@@ -183,12 +194,12 @@ export function AllPrioritiesView({
       </div>
 
       {/* Grouped Priority List */}
-      <div className="px-4 space-y-6">
+      <div className="px-4 md:px-6 space-y-6">
         {grouped === null ? (
-          <div className="h-28 bg-[var(--kala-surface)] border border-[var(--kala-border)] rounded-2xl" />
+          <div className="h-28 kala-card rounded-2xl" />
         ) : grouped.length === 0 ? (
-          <div className="bg-[var(--kala-surface)] border border-[var(--kala-border)] rounded-2xl p-6 text-center">
-            <p className="text-sm font-semibold text-[var(--kala-text)]">
+          <div className="kala-card rounded-2xl p-6 text-center max-w-[480px]">
+            <p className="text-sm font-bold text-[var(--kala-text)]">
               Tidak ada prioritas yang cocok
             </p>
             <p className="text-xs text-[var(--kala-muted)] mt-1">
@@ -199,7 +210,7 @@ export function AllPrioritiesView({
           grouped.map((group) => (
             <section key={group.key} className="space-y-3">
               <div className="flex items-center justify-between px-1">
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--kala-muted)]">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--kala-muted)]">
                   {group.title}
                 </h2>
                 <span className="text-xs text-[var(--kala-muted)] tabular-nums">
@@ -207,7 +218,7 @@ export function AllPrioritiesView({
                 </span>
               </div>
 
-              <div className="space-y-3">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
                 {group.items.map((item) => (
                   <PriorityCard
                     key={item.id}

@@ -194,6 +194,55 @@ async function getCurrentBrowserSubscriptionJson(): Promise<{
   }
 }
 
+async function subscribeWithRetry(
+  registration: ServiceWorkerRegistration,
+  applicationServerKey: Uint8Array<ArrayBuffer>
+): Promise<PushSubscription> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const existing = await registration.pushManager.getSubscription();
+      if (existing) {
+        if (existing.options?.applicationServerKey) {
+          const existingKeyBytes = new Uint8Array(existing.options.applicationServerKey);
+          if (uint8ArraysEqual(existingKeyBytes, applicationServerKey)) {
+            return existing;
+          }
+          await existing.unsubscribe().catch(() => {});
+        } else {
+          return existing;
+        }
+      }
+
+      return await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey,
+      });
+    } catch (err) {
+      lastError = err;
+      const msg = err instanceof Error ? err.message.toLowerCase() : '';
+      const isPushServiceErr =
+        msg.includes('push service error') || msg.includes('registration failed');
+      if (attempt === 0 && isPushServiceErr) {
+        // Brief cooldown for Chrome/FCM registration teardown
+        await new Promise((resolve) => window.setTimeout(resolve, 1200));
+        continue;
+      }
+      break;
+    }
+  }
+
+  const rawMsg = lastError instanceof Error ? lastError.message : '';
+  if (rawMsg.toLowerCase().includes('push service error')) {
+    throw new Error(
+      'Layanan push browser (FCM/Apple) sedang menolak pendaftaran ulang terlalu cepat atau terblokir jaringan. Tutup & buka ulang aplikasi (atau tunggu ~30 detik, pastikan VPN/AdBlock tidak memblokir FCM) lalu coba lagi.'
+    );
+  }
+  throw lastError instanceof Error
+    ? lastError
+    : new Error('Gagal mendaftarkan layanan push di browser.');
+}
+
 /**
  * MUST be invoked directly inside a user tap/click handler (iOS Safari requirement).
  */
@@ -227,23 +276,7 @@ export async function enablePushNotifications(
 
   const expectedKeyBytes = urlBase64ToUint8Array(vapidPublicKey);
   const registration = await navigator.serviceWorker.ready;
-  let subscription = await registration.pushManager.getSubscription();
-
-  // If browser holds a subscription signed with a different VAPID key, refresh it cleanly
-  if (subscription && subscription.options?.applicationServerKey) {
-    const existingKeyBytes = new Uint8Array(subscription.options.applicationServerKey);
-    if (!uint8ArraysEqual(existingKeyBytes, expectedKeyBytes)) {
-      await subscription.unsubscribe().catch(() => {});
-      subscription = null;
-    }
-  }
-
-  if (!subscription) {
-    subscription = await registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: expectedKeyBytes,
-    });
-  }
+  const subscription = await subscribeWithRetry(registration, expectedKeyBytes);
 
   const subJson = subscription.toJSON();
   if (!subJson.endpoint || !subJson.keys?.p256dh || !subJson.keys?.auth) {
@@ -329,18 +362,9 @@ export async function disablePushNotifications(): Promise<void> {
   const settings = await loadPushSettings();
   const deviceId = await getOrCreateDeviceId();
 
-  if (isWebPushSupported()) {
-    try {
-      const registration = await navigator.serviceWorker.ready;
-      const subscription = await registration.pushManager.getSubscription();
-      if (subscription) {
-        await subscription.unsubscribe();
-      }
-    } catch {
-      // Ignore local unsubscribe error
-    }
-  }
-
+  // Keep browser PushSubscription intact and only remove server record from Cloudflare KV.
+  // This stops 100% of server pushes while avoiding Android Chrome / FCM
+  // "Registration failed - push service error" when toggling OFF -> ON rapidly.
   if (settings.workerUrl) {
     try {
       await fetch(`${normalizeWorkerUrl(settings.workerUrl)}/api/push/unsubscribe`, {

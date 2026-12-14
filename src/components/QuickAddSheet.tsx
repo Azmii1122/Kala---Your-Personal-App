@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { X } from 'lucide-react';
+import { BookOpen, CheckSquare, Repeat, X } from 'lucide-react';
 import {
   db,
+  getScheduleCategory,
   type PriorityItem,
   type PriorityType,
   type RecurringSchedule,
@@ -16,7 +17,7 @@ import {
   isValidTimeString,
 } from '../utils/date';
 
-export type QuickAddMode = 'priority' | 'schedule';
+export type QuickAddMode = 'priority' | 'course' | 'routine';
 
 export interface QuickAddSheetProps {
   open: boolean;
@@ -33,6 +34,7 @@ interface FormErrors {
   dueDate?: string;
   dueTime?: string;
   timeRange?: string;
+  maxAbsences?: string;
 }
 
 export function QuickAddSheet({
@@ -57,16 +59,20 @@ export function QuickAddSheet({
   const [dueTime, setDueTime] = useState('');
   const [priorityType, setPriorityType] = useState<PriorityType>('task');
 
-  // Recurring Schedule fields
+  // Schedule fields (shared by course & routine)
   const [dayOfWeek, setDayOfWeek] = useState<number>(() => new Date().getDay());
   const [startTime, setStartTime] = useState('09:00');
   const [endTime, setEndTime] = useState('10:30');
   const [location, setLocation] = useState('');
 
+  // Course-specific fields
+  const [lecturer, setLecturer] = useState('');
+  const [sks, setSks] = useState('3');
+  const [maxAbsences, setMaxAbsences] = useState('3');
+
   const [errors, setErrors] = useState<FormErrors>({});
   const [isSaving, setIsSaving] = useState(false);
 
-  // Sync form state whenever the sheet opens or target changes
   useEffect(() => {
     if (!open) return;
 
@@ -81,12 +87,16 @@ export function QuickAddSheet({
       setDueTime(editingPriority.dueTime ?? '');
       setPriorityType(editingPriority.type);
     } else if (editingSchedule) {
-      setMode('schedule');
+      const cat = getScheduleCategory(editingSchedule);
+      setMode(cat);
       setTitle(editingSchedule.title);
       setDayOfWeek(editingSchedule.dayOfWeek);
       setStartTime(editingSchedule.startTime);
       setEndTime(editingSchedule.endTime);
       setLocation(editingSchedule.location ?? '');
+      setLecturer(editingSchedule.lecturer ?? '');
+      setSks(editingSchedule.sks ? String(editingSchedule.sks) : '');
+      setMaxAbsences(String(editingSchedule.maxAbsences ?? 3));
     } else {
       setMode(initialMode);
       setTitle('');
@@ -103,10 +113,12 @@ export function QuickAddSheet({
       setStartTime('09:00');
       setEndTime('10:30');
       setLocation('');
+      setLecturer('');
+      setSks('3');
+      setMaxAbsences('3');
     }
   }, [open, editingPriority, editingSchedule, initialMode, initialDueDate, initialDayOfWeek]);
 
-  // Close on Escape key
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -153,6 +165,13 @@ export function QuickAddSheet({
     } else {
       const timeErr = validateTimePair(startTime, endTime);
       if (timeErr) next.timeRange = timeErr;
+
+      if (mode === 'course') {
+        const parsedMax = Number(maxAbsences);
+        if (!Number.isInteger(parsedMax) || parsedMax < 1 || parsedMax > 20) {
+          next.maxAbsences = 'Batas absen harus antara 1 sampai 20.';
+        }
+      }
     }
 
     return next;
@@ -194,23 +213,41 @@ export function QuickAddSheet({
           });
         }
       } else {
+        const isCourse = mode === 'course';
         const cleanLocation = location.trim() === '' ? undefined : location.trim();
+        const cleanLecturer =
+          isCourse && lecturer.trim() !== '' ? lecturer.trim() : undefined;
+        const parsedSks =
+          isCourse && sks.trim() !== '' && Number(sks) > 0
+            ? Math.min(12, Math.round(Number(sks)))
+            : undefined;
+        const parsedMaxAbs = isCourse
+          ? Math.max(1, Math.min(20, Math.round(Number(maxAbsences) || 3)))
+          : undefined;
 
         if (editingSchedule && editingSchedule.id !== undefined) {
           await db.recurring_schedules.update(editingSchedule.id, {
             title: cleanTitle,
+            category: isCourse ? 'course' : 'routine',
             dayOfWeek,
             startTime,
             endTime,
             location: cleanLocation,
+            lecturer: cleanLecturer,
+            sks: parsedSks,
+            maxAbsences: parsedMaxAbs,
           });
         } else {
           await db.recurring_schedules.add({
             title: cleanTitle,
+            category: isCourse ? 'course' : 'routine',
             dayOfWeek,
             startTime,
             endTime,
             location: cleanLocation,
+            lecturer: cleanLecturer,
+            sks: parsedSks,
+            maxAbsences: parsedMaxAbs,
             skippedDates: [],
           });
         }
@@ -222,27 +259,37 @@ export function QuickAddSheet({
     }
   };
 
+  const modeTabs: { id: QuickAddMode; label: string; icon: typeof CheckSquare }[] = [
+    { id: 'priority', label: 'Prioritas', icon: CheckSquare },
+    { id: 'course', label: 'Mata Kuliah', icon: BookOpen },
+    { id: 'routine', label: 'Rutinitas', icon: Repeat },
+  ];
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label={isEditing ? 'Edit Item' : 'Tambah Item Baru'}
-      className="fixed inset-0 z-50 flex items-end justify-center"
+      className="fixed inset-0 z-50 flex items-end md:items-center justify-center p-0 md:p-4"
       style={{ backgroundColor: 'var(--kala-backdrop)' }}
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[430px] bg-[var(--kala-surface)] border-t border-x border-[var(--kala-border)] rounded-t-3xl px-5 pt-3 safe-bottom-sheet max-h-[90dvh] overflow-y-auto"
+        className="w-full max-w-[430px] md:max-w-[500px] kala-card rounded-t-3xl md:rounded-3xl px-5 pt-3 safe-bottom-sheet md:pb-6 max-h-[92dvh] overflow-y-auto"
       >
-        {/* Top Handle */}
-        <div className="w-10 h-1 rounded-full bg-[var(--kala-border)] mx-auto mb-4" />
+        {/* Top Handle (mobile) */}
+        <div className="md:hidden w-10 h-1 rounded-full bg-[var(--kala-border)] mx-auto mb-4" />
 
-        {/* Segmented Control (Add Mode) or Title Header (Edit Mode) */}
+        {/* Segmented Control or Edit Header */}
         {isEditing ? (
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center justify-between mb-4 pt-1">
             <h2 className="text-lg font-bold text-[var(--kala-text)]">
-              {mode === 'priority' ? 'Edit Prioritas' : 'Edit Jadwal Looping'}
+              {mode === 'priority'
+                ? 'Edit Prioritas'
+                : mode === 'course'
+                  ? 'Edit Mata Kuliah'
+                  : 'Edit Rutinitas Tambahan'}
             </h2>
             <button
               type="button"
@@ -254,42 +301,63 @@ export function QuickAddSheet({
             </button>
           </div>
         ) : (
-          <div className="bg-[var(--kala-bg)] border border-[var(--kala-border)] rounded-2xl p-1 grid grid-cols-2 gap-1 mb-5">
-            <button
-              type="button"
-              onClick={() => {
-                setMode('priority');
-                setErrors({});
-              }}
-              className={`min-h-[44px] rounded-xl text-sm font-semibold transition-colors ${
-                mode === 'priority'
-                  ? 'bg-[var(--kala-surface-alt)] text-[var(--kala-text)]'
-                  : 'text-[var(--kala-muted)] active:text-[var(--kala-text)]'
-              }`}
-            >
-              Prioritas
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('schedule');
-                setErrors({});
-              }}
-              className={`min-h-[44px] rounded-xl text-sm font-semibold transition-colors ${
-                mode === 'schedule'
-                  ? 'bg-[var(--kala-surface-alt)] text-[var(--kala-text)]'
-                  : 'text-[var(--kala-muted)] active:text-[var(--kala-text)]'
-              }`}
-            >
-              Jadwal Looping
-            </button>
+          <div className="mb-5 pt-1">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-base font-bold text-[var(--kala-text)]">
+                Tambah Baru
+              </h2>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Tutup"
+                className="hidden md:flex min-w-[40px] min-h-[40px] -mr-2 items-center justify-center rounded-xl text-[var(--kala-muted)] hover:text-[var(--kala-text)]"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="kala-recessed border border-[var(--kala-border)] rounded-2xl p-1 grid grid-cols-3 gap-1">
+              {modeTabs.map((tab) => {
+                const Icon = tab.icon;
+                const active = mode === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setMode(tab.id);
+                      setErrors({});
+                    }}
+                    className={`min-h-[44px] px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
+                      active
+                        ? 'bg-[var(--kala-surface-alt)] text-[var(--kala-accent)] border border-[var(--kala-accent)]/40'
+                        : 'text-[var(--kala-muted)] active:text-[var(--kala-text)]'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
 
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
           {/* Title Field */}
           <div>
+            <label
+              htmlFor="kala-item-title"
+              className="block text-xs font-medium text-[var(--kala-muted)] mb-1.5"
+            >
+              {mode === 'priority'
+                ? 'Judul Tugas / Catatan'
+                : mode === 'course'
+                  ? 'Nama Mata Kuliah'
+                  : 'Nama Rutinitas'}
+            </label>
             <input
+              id="kala-item-title"
               type="text"
               value={title}
               onChange={(e) => {
@@ -298,11 +366,13 @@ export function QuickAddSheet({
               }}
               placeholder={
                 mode === 'priority'
-                  ? 'Judul tugas atau catatan...'
-                  : 'Nama jadwal rutin (mis. Kelas Basis Data)...'
+                  ? 'Contoh: Kumpul Laporan Praktikum...'
+                  : mode === 'course'
+                    ? 'Contoh: Basis Data, Kalkulus II...'
+                    : 'Contoh: Olahraga Pagi, Rapat UKM...'
               }
               autoFocus
-              className="w-full min-h-[50px] bg-[var(--kala-bg)] border rounded-2xl px-4 text-base text-[var(--kala-text)] placeholder:text-[var(--kala-muted)] focus:outline-none"
+              className="w-full min-h-[50px] kala-recessed border rounded-2xl px-4 text-base text-[var(--kala-text)] placeholder:text-[var(--kala-muted)] focus:outline-none"
               style={{
                 borderColor: errors.title ? 'var(--kala-urgent)' : 'var(--kala-border)',
               }}
@@ -316,7 +386,6 @@ export function QuickAddSheet({
 
           {mode === 'priority' ? (
             <>
-              {/* Date & Optional Time */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label
@@ -338,7 +407,7 @@ export function QuickAddSheet({
                         dueDate: validateDueDateValue(val),
                       }));
                     }}
-                    className="w-full min-h-[48px] bg-[var(--kala-bg)] border rounded-2xl px-3.5 text-base text-[var(--kala-text)] tabular-nums focus:outline-none"
+                    className="w-full min-h-[48px] kala-recessed border rounded-2xl px-3.5 text-base text-[var(--kala-text)] tabular-nums focus:outline-none"
                     style={{
                       borderColor: errors.dueDate
                         ? 'var(--kala-urgent)'
@@ -379,7 +448,7 @@ export function QuickAddSheet({
                       if (errors.dueTime)
                         setErrors((prev) => ({ ...prev, dueTime: undefined }));
                     }}
-                    className="w-full min-h-[48px] bg-[var(--kala-bg)] border rounded-2xl px-3.5 text-base text-[var(--kala-text)] tabular-nums focus:outline-none"
+                    className="w-full min-h-[48px] kala-recessed border rounded-2xl px-3.5 text-base text-[var(--kala-text)] tabular-nums focus:outline-none"
                     style={{
                       borderColor: errors.dueTime
                         ? 'var(--kala-urgent)'
@@ -394,7 +463,6 @@ export function QuickAddSheet({
                 </div>
               </div>
 
-              {/* Priority Type Toggle */}
               <div>
                 <p className="text-xs font-medium text-[var(--kala-muted)] mb-1.5">
                   Tipe
@@ -406,7 +474,7 @@ export function QuickAddSheet({
                     className={`min-h-[56px] px-3 py-2.5 rounded-2xl border text-sm font-medium text-center leading-snug transition-colors ${
                       priorityType === 'task'
                         ? 'bg-[var(--kala-surface-alt)] border-[var(--kala-accent)] text-[var(--kala-accent)]'
-                        : 'bg-[var(--kala-bg)] border-[var(--kala-border)] text-[var(--kala-muted)]'
+                        : 'kala-recessed border-[var(--kala-border)] text-[var(--kala-muted)]'
                     }`}
                   >
                     Tugas (Progress Bar)
@@ -417,7 +485,7 @@ export function QuickAddSheet({
                     className={`min-h-[56px] px-3 py-2.5 rounded-2xl border text-sm font-medium text-center leading-snug transition-colors ${
                       priorityType === 'note'
                         ? 'bg-[var(--kala-surface-alt)] border-[var(--kala-accent)] text-[var(--kala-accent)]'
-                        : 'bg-[var(--kala-bg)] border-[var(--kala-border)] text-[var(--kala-muted)]'
+                        : 'kala-recessed border-[var(--kala-border)] text-[var(--kala-muted)]'
                     }`}
                   >
                     Catatan Harian (Auto-hapus)
@@ -443,7 +511,7 @@ export function QuickAddSheet({
                         className={`min-h-[44px] rounded-xl border text-xs font-semibold transition-colors ${
                           isSelected
                             ? 'bg-[var(--kala-surface-alt)] border-[var(--kala-accent)] text-[var(--kala-accent)]'
-                            : 'bg-[var(--kala-bg)] border-[var(--kala-border)] text-[var(--kala-muted)]'
+                            : 'kala-recessed border-[var(--kala-border)] text-[var(--kala-muted)]'
                         }`}
                       >
                         {DAYS_SHORT_ID[dow]}
@@ -453,7 +521,7 @@ export function QuickAddSheet({
                 </div>
               </div>
 
-              {/* Start Time & End Time (with real-time validation) */}
+              {/* Start Time & End Time */}
               <div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
@@ -475,7 +543,7 @@ export function QuickAddSheet({
                           timeRange: validateTimePair(nextStart, endTime),
                         }));
                       }}
-                      className="w-full min-h-[48px] bg-[var(--kala-bg)] border rounded-2xl px-3.5 text-base text-[var(--kala-text)] tabular-nums focus:outline-none"
+                      className="w-full min-h-[48px] kala-recessed border rounded-2xl px-3.5 text-base text-[var(--kala-text)] tabular-nums focus:outline-none"
                       style={{
                         borderColor: errors.timeRange
                           ? 'var(--kala-urgent)'
@@ -503,7 +571,7 @@ export function QuickAddSheet({
                           timeRange: validateTimePair(startTime, nextEnd),
                         }));
                       }}
-                      className="w-full min-h-[48px] bg-[var(--kala-bg)] border rounded-2xl px-3.5 text-base text-[var(--kala-text)] tabular-nums focus:outline-none"
+                      className="w-full min-h-[48px] kala-recessed border rounded-2xl px-3.5 text-base text-[var(--kala-text)] tabular-nums focus:outline-none"
                       style={{
                         borderColor: errors.timeRange
                           ? 'var(--kala-urgent)'
@@ -519,23 +587,106 @@ export function QuickAddSheet({
                 )}
               </div>
 
-              {/* Optional Location */}
+              {/* Location / Room */}
               <div>
                 <label
                   htmlFor="kala-location"
                   className="block text-xs font-medium text-[var(--kala-muted)] mb-1.5"
                 >
-                  Lokasi / Catatan (Opsional)
+                  {mode === 'course'
+                    ? 'Ruang / Gedung (Opsional)'
+                    : 'Lokasi / Catatan (Opsional)'}
                 </label>
                 <input
                   id="kala-location"
                   type="text"
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
-                  placeholder="Gedung Informatika, R. 302"
-                  className="w-full min-h-[48px] bg-[var(--kala-bg)] border border-[var(--kala-border)] rounded-2xl px-4 text-base text-[var(--kala-text)] placeholder:text-[var(--kala-muted)] focus:outline-none focus:border-[var(--kala-accent)]"
+                  placeholder={
+                    mode === 'course'
+                      ? 'Contoh: Gedung FIT • Lab 3'
+                      : 'Contoh: Taman Kota / Online'
+                  }
+                  className="w-full min-h-[48px] kala-recessed border border-[var(--kala-border)] rounded-2xl px-4 text-base text-[var(--kala-text)] placeholder:text-[var(--kala-muted)] focus:outline-none focus:border-[var(--kala-accent)]"
                 />
               </div>
+
+              {/* Extra Academic Fields for Mata Kuliah */}
+              {mode === 'course' && (
+                <div className="space-y-3 pt-1">
+                  <div>
+                    <label
+                      htmlFor="kala-lecturer"
+                      className="block text-xs font-medium text-[var(--kala-muted)] mb-1.5"
+                    >
+                      Dosen Pengampu (Opsional)
+                    </label>
+                    <input
+                      id="kala-lecturer"
+                      type="text"
+                      value={lecturer}
+                      onChange={(e) => setLecturer(e.target.value)}
+                      placeholder="Contoh: Dr. Hendra Pratama"
+                      className="w-full min-h-[48px] kala-recessed border border-[var(--kala-border)] rounded-2xl px-4 text-base text-[var(--kala-text)] placeholder:text-[var(--kala-muted)] focus:outline-none focus:border-[var(--kala-accent)]"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label
+                        htmlFor="kala-sks"
+                        className="block text-xs font-medium text-[var(--kala-muted)] mb-1.5"
+                      >
+                        SKS (Opsional)
+                      </label>
+                      <input
+                        id="kala-sks"
+                        type="number"
+                        min={1}
+                        max={12}
+                        inputMode="numeric"
+                        value={sks}
+                        onChange={(e) => setSks(e.target.value)}
+                        placeholder="3"
+                        className="w-full min-h-[48px] kala-recessed border border-[var(--kala-border)] rounded-2xl px-3.5 text-base text-[var(--kala-text)] tabular-nums focus:outline-none focus:border-[var(--kala-accent)]"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="kala-max-absences"
+                        className="block text-xs font-medium text-[var(--kala-muted)] mb-1.5"
+                      >
+                        Batas Maks. Absen
+                      </label>
+                      <input
+                        id="kala-max-absences"
+                        type="number"
+                        min={1}
+                        max={20}
+                        inputMode="numeric"
+                        value={maxAbsences}
+                        onChange={(e) => {
+                          setMaxAbsences(e.target.value);
+                          if (errors.maxAbsences) {
+                            setErrors((prev) => ({ ...prev, maxAbsences: undefined }));
+                          }
+                        }}
+                        className="w-full min-h-[48px] kala-recessed border rounded-2xl px-3.5 text-base text-[var(--kala-text)] tabular-nums focus:outline-none"
+                        style={{
+                          borderColor: errors.maxAbsences
+                            ? 'var(--kala-urgent)'
+                            : 'var(--kala-border)',
+                        }}
+                      />
+                      {errors.maxAbsences && (
+                        <p className="text-xs mt-1" style={{ color: 'var(--kala-urgent)' }}>
+                          {errors.maxAbsences}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
             </>
           )}
 
@@ -544,13 +695,17 @@ export function QuickAddSheet({
             <button
               type="submit"
               disabled={isSaving}
-              className="w-full min-h-[52px] rounded-full bg-[var(--kala-accent)] text-[var(--kala-accent-fg)] text-base font-bold active:opacity-85 disabled:opacity-50 transition-opacity"
+              className="w-full min-h-[52px] rounded-full kala-fab text-base font-bold active:scale-[0.98] disabled:opacity-50 transition-transform"
             >
               {isSaving
                 ? 'Menyimpan...'
                 : isEditing
                   ? 'Simpan Perubahan'
-                  : 'Simpan'}
+                  : mode === 'course'
+                    ? 'Simpan Mata Kuliah'
+                    : mode === 'routine'
+                      ? 'Simpan Rutinitas'
+                      : 'Simpan Prioritas'}
             </button>
           </div>
         </form>

@@ -1,0 +1,529 @@
+<!DOCTYPE html><html lang="id"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Kala — Today (Tactile 3D)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#0A0C0B',
+        'on-background': '#F3F6F4',
+        'surface': '#161A18',
+        'on-surface': '#F3F6F4',
+        'surface-elevated': '#1C211E',
+        'surface-recessed': '#0F1210',
+        'on-surface-variant': '#94A099',
+        'outline': '#262C29',
+        'primary': '#4ADE80',
+        'primary-teal': '#5EEAD4',
+        'on-primary': '#0A0C0B',
+        'primary-glow': '#132920',
+        'amber': '#FBBF24',
+        'coral': '#FB7185',
+      },
+      borderRadius: {
+        'sm': '10px',
+        'DEFAULT': '14px',
+        'md': '18px',
+        'lg': '22px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+      },
+      fontFamily: {
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'time': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+      },
+      fontSize: {
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-md': ['17px', { lineHeight: '22px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'title-lg': ['21px', { lineHeight: '26px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'time-hero': ['22px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '500' }],
+        'body-sm': ['13px', { lineHeight: '18px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Tactile 3D Sculpted Surfaces */
+    .card-3d {
+      background: linear-gradient(180deg, #1B201D 0%, #141816 100%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.12),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.45),
+        0 14px 28px -8px rgba(0, 0, 0, 0.75),
+        0 4px 10px -2px rgba(0, 0, 0, 0.5);
+    }
+    .card-3d-hero {
+      background: linear-gradient(165deg, #1E2521 0%, #151917 65%, #121714 100%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.15),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.5),
+        0 20px 38px -10px rgba(0, 0, 0, 0.85),
+        0 0 42px -12px rgba(74, 222, 128, 0.22);
+    }
+    .card-3d-coral {
+      background: linear-gradient(180deg, #1B201D 0%, #141816 100%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.12),
+        inset 3px 0 14px -6px rgba(251, 113, 133, 0.45),
+        0 12px 24px -8px rgba(0, 0, 0, 0.75);
+    }
+    .card-3d-amber {
+      background: linear-gradient(180deg, #1B201D 0%, #141816 100%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.12),
+        inset 3px 0 14px -6px rgba(251, 191, 36, 0.42),
+        0 12px 24px -8px rgba(0, 0, 0, 0.75);
+    }
+    .pill-3d {
+      background: linear-gradient(180deg, #1D221F 0%, #131715 100%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.12),
+        0 6px 14px -4px rgba(0, 0, 0, 0.7);
+    }
+    .recessed-3d {
+      background: #0D100E;
+      box-shadow:
+        inset 0 2px 5px rgba(0, 0, 0, 0.85),
+        0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+    .dock-3d {
+      background: linear-gradient(180deg, #1A1F1C 0%, #111413 100%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.14),
+        0 20px 40px -6px rgba(0, 0, 0, 0.92),
+        0 6px 16px -4px rgba(0, 0, 0, 0.7);
+    }
+    .fab-3d {
+      background: radial-gradient(circle at 30% 25%, #86EFAC 0%, #4ADE80 48%, #10B981 100%);
+      box-shadow:
+        inset 0 2px 3px rgba(255, 255, 255, 0.55),
+        inset 0 -3px 6px rgba(6, 78, 59, 0.55),
+        0 12px 24px -4px rgba(74, 222, 128, 0.45),
+        0 4px 10px rgba(0, 0, 0, 0.7);
+    }
+    .ambient-emerald {
+      background: radial-gradient(ellipse 75% 55% at 50% 42%, rgba(74, 222, 128, 0.16) 0%, rgba(94, 234, 212, 0.06) 45%, transparent 75%);
+    }
+    .glow-coral-dot {
+      box-shadow: 0 0 8px 2px rgba(251, 113, 133, 0.65);
+    }
+    .glow-emerald-bar {
+      background: linear-gradient(90deg, #5EEAD4 0%, #4ADE80 100%);
+      box-shadow: 0 0 10px rgba(74, 222, 128, 0.45);
+    }
+
+    /* Tactile 3D Range Slider */
+    input[type="range"].tactile-range {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"].tactile-range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 9999px;
+      background: radial-gradient(circle at 35% 30%, #FFFFFF 0%, #5EEAD4 45%, #4ADE80 100%);
+      border: 2px solid #0A0C0B;
+      box-shadow: 0 0 12px rgba(74, 222, 128, 0.7), 0 3px 6px rgba(0, 0, 0, 0.7);
+    }
+    input[type="range"].tactile-range::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 9999px;
+      background: radial-gradient(circle at 35% 30%, #FFFFFF 0%, #5EEAD4 45%, #4ADE80 100%);
+      border: 2px solid #0A0C0B;
+      box-shadow: 0 0 12px rgba(74, 222, 128, 0.7), 0 3px 6px rgba(0, 0, 0, 0.7);
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body antialiased selection:bg-primary selection:text-on-primary">
+
+  <div class="min-h-[884px] max-w-[390px] mx-auto bg-background flex flex-col relative pb-32 overflow-x-hidden" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- 1. Dynamic Top Header -->
+    <header class="pt-3xl px-xl pb-lg flex items-center justify-between gap-sm relative z-10">
+      <div class="flex items-center gap-sm">
+        <!-- Glossy 3D Miniature Calendar/Sun Icon -->
+        <svg width="30" height="30" viewBox="0 0 32 32" fill="none" aria-hidden="true" class="shrink-0 drop-shadow">
+          <defs>
+            <linearGradient id="cal-bg" x1="4" y1="4" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#2D3832"></stop>
+              <stop offset="100%" stop-color="#141816"></stop>
+            </linearGradient>
+            <linearGradient id="cal-top" x1="4" y1="5" x2="28" y2="12" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#5EEAD4"></stop>
+              <stop offset="100%" stop-color="#4ADE80"></stop>
+            </linearGradient>
+            <radialGradient id="sun-glow" cx="50%" cy="40%" r="50%">
+              <stop offset="0%" stop-color="#FDE68A"></stop>
+              <stop offset="100%" stop-color="#F59E0B"></stop>
+            </radialGradient>
+          </defs>
+          <rect x="3" y="5" width="26" height="23" rx="7" fill="url(#cal-bg)" stroke="#37433C" stroke-width="1"></rect>
+          <path d="M3 12C3 8.13401 6.13401 5 10 5H22C25.866 5 29 8.13401 29 12V13H3V12Z" fill="url(#cal-top)"></path>
+          <circle cx="16" cy="20" r="4.5" fill="url(#sun-glow)"></circle>
+          <circle cx="14.5" cy="18.5" r="1.2" fill="#FFFFFF" fill-opacity="0.65"></circle>
+        </svg>
+
+        <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-background whitespace-nowrap">Selasa, 15 Des</h1>
+      </div>
+
+      <div class="flex items-center gap-sm shrink-0">
+        <!-- Tactile 3D Pill: 2 Agenda • 1 H-1 -->
+        <button type="button" class="pill-3d border border-outline rounded-full px-md py-xs flex items-center gap-xs transition-transform duration-state-change active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+          <span aria-hidden="true" class="w-2 h-2 rounded-full bg-coral glow-coral-dot shrink-0"></span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface tabular-nums whitespace-nowrap">2 Agenda • 1 H-1</span>
+        </button>
+
+        <!-- Sculpted Dark Circular Settings Button -->
+        <button type="button" aria-label="Pengaturan" class="pill-3d border border-outline w-9 h-9 rounded-full flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-transform duration-state-change active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+          <span class="material-symbols-outlined text-[18px]">settings</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="flex flex-col gap-xl relative z-10">
+
+      <!-- 2. Hero Section — Jadwal Hari Ini (3D Horizontal Snap Carousel) -->
+      <section aria-labelledby="hero-section-title" class="flex flex-col gap-md relative">
+        <!-- Subtle radial dark emerald ambient light behind hero card -->
+        <div aria-hidden="true" class="ambient-emerald absolute -inset-x-4 -top-4 -bottom-6 pointer-events-none"></div>
+
+        <div class="px-xl flex items-center justify-between relative z-10">
+          <h2 id="hero-section-title" data-design-text-token="headline-md" class="font-headline text-headline-md text-on-background">Jadwal Hari Ini</h2>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary-teal">Live</span>
+        </div>
+
+        <div id="kala-carousel" class="flex items-stretch gap-md overflow-x-auto no-scrollbar snap-x px-xl pb-sm relative z-10">
+          <!-- Dimmed Past Card on the left -->
+          <article class="w-[70%] shrink-0 snap-center card-3d border border-outline rounded-lg p-lg flex flex-col justify-between gap-md opacity-60">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant self-start px-sm py-xs rounded-full bg-surface-recessed border border-outline">Selesai</span>
+            <div class="flex flex-col gap-xs">
+              <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface-variant">Briefing Pagi</h3>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums">08:30 — 09:15</p>
+            </div>
+          </article>
+
+          <!-- Primary 3D Hero Card (85% width) -->
+          <article id="kala-hero-card" class="w-[85%] shrink-0 snap-center card-3d-hero border border-outline rounded-lg p-lg flex flex-col justify-between gap-md relative overflow-hidden">
+            <!-- Top Row: Glowing Pill + Glossy 3D Floating Clock/Book Illustration -->
+            <div class="flex items-start justify-between gap-sm">
+              <span role="status" class="inline-flex items-center gap-xs px-md py-xs rounded-full bg-primary-glow border border-primary/40 text-primary-teal">
+                <span aria-hidden="true" class="w-1.5 h-1.5 rounded-full bg-primary"></span>
+                <span data-design-text-token="label-md" class="font-label text-label-md tabular-nums">30 menit lagi</span>
+              </span>
+
+              <!-- Glossy 3D Floating Clock / Book SVG Illustration -->
+              <svg width="52" height="52" viewBox="0 0 56 56" fill="none" aria-hidden="true" class="shrink-0 -mt-1 -mr-1">
+                <defs>
+                  <linearGradient id="book-cover" x1="8" y1="14" x2="42" y2="48" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#34D399"></stop>
+                    <stop offset="100%" stop-color="#065F46"></stop>
+                  </linearGradient>
+                  <linearGradient id="book-pages" x1="12" y1="36" x2="40" y2="44" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#E2E8F0"></stop>
+                    <stop offset="100%" stop-color="#94A3B8"></stop>
+                  </linearGradient>
+                  <radialGradient id="clock-orb" cx="35%" cy="30%" r="70%">
+                    <stop offset="0%" stop-color="#A7F3D0"></stop>
+                    <stop offset="45%" stop-color="#10B981"></stop>
+                    <stop offset="100%" stop-color="#064E3B"></stop>
+                  </radialGradient>
+                </defs>
+                <!-- 3D Book Base -->
+                <rect x="8" y="20" width="32" height="26" rx="6" transform="rotate(-8 8 20)" fill="url(#book-cover)" stroke="#6EE7B7" stroke-opacity="0.4" stroke-width="1"></rect>
+                <rect x="11" y="37" width="27" height="6" rx="2.5" transform="rotate(-8 11 37)" fill="url(#book-pages)"></rect>
+                <!-- 3D Floating Clock Orb -->
+                <circle cx="37" cy="21" r="13" fill="url(#clock-orb)" stroke="#A7F3D0" stroke-opacity="0.55" stroke-width="1"></circle>
+                <circle cx="33" cy="16" r="3" fill="#FFFFFF" fill-opacity="0.35"></circle>
+                <path d="M37 15V21.5L41.5 23.5" stroke="#0A0C0B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path>
+              </svg>
+            </div>
+
+            <!-- Middle: Bold Title, Large Tabular Time, Location Tag -->
+            <div class="flex flex-col gap-xs">
+              <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">Kelas Basis Data</h3>
+              <p data-design-text-token="time-hero" class="font-time text-time-hero text-primary-teal tabular-nums">13:00 — 14:30</p>
+              <div class="flex items-center gap-xs text-on-surface-variant">
+                <span class="material-symbols-outlined text-[15px]" aria-hidden="true">location_on</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm">Gedung FIT • Lab 3</span>
+              </div>
+            </div>
+
+            <!-- Tactile 3D Live Progress Bar along bottom edge -->
+            <div class="flex flex-col gap-xs pt-xs">
+              <div class="w-full h-2 rounded-full recessed-3d overflow-hidden">
+                <div class="h-full rounded-full glow-emerald-bar" style="width: 35%;"></div>
+              </div>
+            </div>
+          </article>
+
+          <!-- Next Card Peeking on the right -->
+          <article class="w-[75%] shrink-0 snap-center card-3d border border-outline rounded-lg p-lg flex flex-col justify-between gap-md">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant self-start px-sm py-xs rounded-full bg-surface-recessed border border-outline">16:00</span>
+            <div class="flex flex-col gap-xs">
+              <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Asistensi Proyek</h3>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums">16:00 — 17:15</p>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- 3. Bento Quick-Stats Strip (Compact 2-column row) -->
+      <section aria-label="Ringkasan Produktivitas" class="px-xl grid grid-cols-2 gap-md">
+        <!-- Left Mini 3D Card -->
+        <div class="card-3d border border-outline rounded-md p-md flex items-center gap-md">
+          <!-- Glossy 3D Flame/Bolt Icon -->
+          <svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true" class="shrink-0">
+            <defs>
+              <linearGradient id="bolt-3d" x1="8" y1="3" x2="24" y2="29" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#FDE68A"></stop>
+                <stop offset="50%" stop-color="#F59E0B"></stop>
+                <stop offset="100%" stop-color="#B45309"></stop>
+              </linearGradient>
+            </defs>
+            <rect x="2" y="2" width="28" height="28" rx="9" fill="#1F1B12" stroke="#FBBF24" stroke-opacity="0.3"></rect>
+            <path d="M17.5 6L10 17.5H16L14.5 26L22 14.5H16L17.5 6Z" fill="url(#bolt-3d)"></path>
+          </svg>
+          <div class="flex flex-col">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface tabular-nums">3 Tugas Aktif</span>
+          </div>
+        </div>
+
+        <!-- Right Mini 3D Card -->
+        <div class="card-3d border border-outline rounded-md p-md flex items-center gap-md">
+          <!-- Glossy 3D Checkmark/Target Icon -->
+          <svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true" class="shrink-0">
+            <defs>
+              <radialGradient id="target-3d" cx="35%" cy="30%" r="70%">
+                <stop offset="0%" stop-color="#A7F3D0"></stop>
+                <stop offset="60%" stop-color="#10B981"></stop>
+                <stop offset="100%" stop-color="#065F46"></stop>
+              </radialGradient>
+            </defs>
+            <rect x="2" y="2" width="28" height="28" rx="9" fill="#11221B" stroke="#4ADE80" stroke-opacity="0.35"></rect>
+            <circle cx="16" cy="16" r="8" fill="url(#target-3d)"></circle>
+            <path d="M12.8 16.2L15 18.4L19.5 13.8" stroke="#0A0C0B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path>
+          </svg>
+          <div class="flex flex-col">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface tabular-nums">65% Selesai</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Main List Section — Prioritas Terdekat -->
+      <section aria-labelledby="prioritas-title" class="px-xl flex flex-col gap-md">
+        <h2 id="prioritas-title" data-design-text-token="headline-md" class="font-headline text-headline-md text-on-background">Prioritas Terdekat</h2>
+
+        <div class="flex flex-col gap-md">
+          <!-- Card 1 (Urgent H-1) -->
+          <article class="card-3d-coral border border-outline rounded-md p-lg flex flex-col gap-md relative overflow-hidden">
+            <span aria-hidden="true" class="absolute left-0 top-3 bottom-3 w-1 rounded-r-full bg-coral"></span>
+            <div class="flex items-start justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <!-- 3D Miniature Warning/Pin Icon -->
+                <svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true" class="shrink-0">
+                  <defs>
+                    <radialGradient id="coral-3d" cx="35%" cy="30%" r="70%">
+                      <stop offset="0%" stop-color="#FECDD3"></stop>
+                      <stop offset="55%" stop-color="#FB7185"></stop>
+                      <stop offset="100%" stop-color="#9F1239"></stop>
+                    </radialGradient>
+                  </defs>
+                  <rect x="2" y="2" width="28" height="28" rx="9" fill="#261418" stroke="#FB7185" stroke-opacity="0.35"></rect>
+                  <circle cx="16" cy="16" r="7.5" fill="url(#coral-3d)"></circle>
+                  <path d="M16 12.5V16.5" stroke="#0A0C0B" stroke-width="2.2" stroke-linecap="round"></path>
+                  <circle cx="16" cy="19.5" r="1.2" fill="#0A0C0B"></circle>
+                </svg>
+                <div class="flex flex-col gap-xs">
+                  <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Kumpul Laporan Praktikum</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums">Besok, 23:59 • H-1</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Thick Tactile 3D Interactive Progress Slider -->
+            <label class="flex items-center gap-md">
+              <span data-design-text-token="label-md" class="sr-only font-label text-label-md">Progres Kumpul Laporan Praktikum</span>
+              <div class="relative flex-1 h-5 flex items-center">
+                <div class="w-full h-2.5 rounded-full recessed-3d overflow-hidden">
+                  <div id="kala-fill-1" class="h-full rounded-full glow-emerald-bar" style="width: 60%;"></div>
+                </div>
+                <input id="kala-slider-1" type="range" min="0" max="100" value="60" step="5" aria-label="Progres Kumpul Laporan Praktikum" class="tactile-range absolute inset-0 w-full h-full m-0">
+              </div>
+              <span id="kala-val-1" data-design-text-token="label-md" class="font-label text-label-md text-primary-teal tabular-nums w-9 text-right">60%</span>
+            </label>
+          </article>
+
+          <!-- Card 2 (Warning H-3) -->
+          <article class="card-3d-amber border border-outline rounded-md p-lg flex flex-col gap-md relative overflow-hidden">
+            <span aria-hidden="true" class="absolute left-0 top-3 bottom-3 w-1 rounded-r-full bg-amber"></span>
+            <div class="flex items-start justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <!-- 3D Miniature Folder Icon -->
+                <svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true" class="shrink-0">
+                  <defs>
+                    <linearGradient id="amber-3d" x1="8" y1="10" x2="24" y2="24" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stop-color="#FDE68A"></stop>
+                      <stop offset="55%" stop-color="#FBBF24"></stop>
+                      <stop offset="100%" stop-color="#92400E"></stop>
+                    </linearGradient>
+                  </defs>
+                  <rect x="2" y="2" width="28" height="28" rx="9" fill="#231D11" stroke="#FBBF24" stroke-opacity="0.35"></rect>
+                  <path d="M8 12C8 10.8954 8.89543 10 10 10H13.5L15.5 12H22C23.1046 12 24 12.8954 24 14V20C24 21.1046 23.1046 22 22 22H10C8.89543 22 8 21.1046 8 20V12Z" fill="url(#amber-3d)"></path>
+                </svg>
+                <div class="flex flex-col gap-xs">
+                  <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Revisi Desain UI</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums">18 Des • H-3</p>
+                </div>
+              </div>
+            </div>
+
+            <label class="flex items-center gap-md">
+              <span data-design-text-token="label-md" class="sr-only font-label text-label-md">Progres Revisi Desain UI</span>
+              <div class="relative flex-1 h-5 flex items-center">
+                <div class="w-full h-2.5 rounded-full recessed-3d overflow-hidden">
+                  <div id="kala-fill-2" class="h-full rounded-full glow-emerald-bar" style="width: 25%;"></div>
+                </div>
+                <input id="kala-slider-2" type="range" min="0" max="100" value="25" step="5" aria-label="Progres Revisi Desain UI" class="tactile-range absolute inset-0 w-full h-full m-0">
+              </div>
+              <span id="kala-val-2" data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant tabular-nums w-9 text-right">25%</span>
+            </label>
+          </article>
+
+          <!-- Card 3 (Quick Note Pill Card) -->
+          <label class="card-3d border border-outline rounded-full px-lg py-md flex items-center gap-md cursor-pointer select-none">
+            <input id="kala-note-check" type="checkbox" class="w-5 h-5 rounded-full bg-surface-recessed recessed-3d border border-outline text-primary focus:ring-0 focus:ring-offset-0 cursor-pointer">
+            <span id="kala-note-text" data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Beli map plastik • Catatan Hari Ini</span>
+          </label>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- 5. Floating 3D Bottom Navigation Bar -->
+    <div class="fixed bottom-4 left-0 right-0 max-w-[390px] mx-auto px-lg z-30 flex flex-col items-center gap-sm pointer-events-none">
+      <nav aria-label="Navigasi utama Kala" class="w-full dock-3d border border-outline rounded-full px-lg py-sm flex items-center justify-between gap-md pointer-events-auto">
+        <div class="flex items-center gap-lg pl-sm">
+          <!-- Today (Active with soft emerald glow underneath) -->
+          <button type="button" aria-current="page" class="flex flex-col items-center gap-xs px-sm py-xs text-primary-teal relative focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary rounded-sm">
+            <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;">today</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Today</span>
+            <span aria-hidden="true" class="w-6 h-0.5 rounded-full bg-primary glow-emerald-bar"></span>
+          </button>
+
+          <!-- Rutin -->
+          <button type="button" class="flex flex-col items-center gap-xs px-sm py-xs text-on-surface-variant hover:text-on-surface transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary rounded-sm">
+            <span class="material-symbols-outlined text-[22px]">repeat</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Rutin</span>
+          </button>
+
+          <!-- Calendar -->
+          <button type="button" class="flex flex-col items-center gap-xs px-sm py-xs text-on-surface-variant hover:text-on-surface transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary rounded-sm">
+            <span class="material-symbols-outlined text-[22px]">calendar_month</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Calendar</span>
+          </button>
+        </div>
+
+        <!-- Elevated 3D "+" Floating Action Button -->
+        <button type="button" aria-label="Tambah agenda atau tugas" class="fab-3d w-12 h-12 rounded-full flex items-center justify-center text-on-primary transition-transform duration-state-change active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary shrink-0">
+          <span class="material-symbols-outlined text-[26px] font-bold">add</span>
+        </button>
+      </nav>
+
+      <!-- iOS Home Indicator -->
+      <div aria-hidden="true" class="w-32 h-1 bg-outline rounded-full"></div>
+    </div>
+
+  </div>
+
+  <script>
+    (function () {
+      var carousel = document.getElementById('kala-carousel');
+      var heroCard = document.getElementById('kala-hero-card');
+      if (carousel && heroCard) {
+        carousel.scrollLeft = Math.max(0, heroCard.offsetLeft - (carousel.clientWidth - heroCard.clientWidth) / 2);
+      }
+
+      function bindSlider(inputId, fillId, valId) {
+        var input = document.getElementById(inputId);
+        var fill = document.getElementById(fillId);
+        var val = document.getElementById(valId);
+        if (!input || !fill || !val) return;
+        input.addEventListener('input', function () {
+          fill.style.width = input.value + '%';
+          val.textContent = input.value + '%';
+        });
+      }
+      bindSlider('kala-slider-1', 'kala-fill-1', 'kala-val-1');
+      bindSlider('kala-slider-2', 'kala-fill-2', 'kala-val-2');
+
+      var check = document.getElementById('kala-note-check');
+      var text = document.getElementById('kala-note-text');
+      if (check && text) {
+        check.addEventListener('change', function () {
+          if (check.checked) {
+            text.classList.add('line-through', 'text-on-surface-variant');
+            text.classList.remove('text-on-surface');
+          } else {
+            text.classList.remove('line-through', 'text-on-surface-variant');
+            text.classList.add('text-on-surface');
+          }
+        });
+      }
+    })();
+  </script>
+
+
+</body></html>
