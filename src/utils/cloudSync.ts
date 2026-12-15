@@ -59,12 +59,37 @@ export async function signInWithGoogle(): Promise<void> {
   }
 }
 
+export const SETTING_LAST_AUTH_USER_ID = 'last_auth_user_id';
+
+export async function clearLocalUserCache(): Promise<void> {
+  await db.transaction(
+    'rw',
+    [
+      db.recurring_schedules,
+      db.priorities,
+      db.course_absences,
+      db.activity_logs,
+      db.settings,
+    ],
+    async () => {
+      await db.recurring_schedules.clear();
+      await db.priorities.clear();
+      await db.course_absences.clear();
+      await db.activity_logs.clear();
+      await db.settings.delete('user_name');
+      await db.settings.delete(SETTING_LAST_AUTH_USER_ID);
+    }
+  );
+}
+
 export async function signOutCloud(): Promise<void> {
   if (!supabase) return;
   const { error } = await supabase.auth.signOut();
   if (error) {
     throw new Error(error.message);
   }
+  // Clear local cache on sign-out so switching accounts on a shared device never leaks data
+  await clearLocalUserCache();
 }
 
 interface CloudProfileRow {

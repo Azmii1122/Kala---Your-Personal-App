@@ -19,8 +19,10 @@ import {
   syncThinRoutinesToWorker,
 } from './utils/notifications';
 import { computeChillStreak } from './utils/streak';
-import { supabase } from './lib/supabase';
+import { isSupabaseConfigured, supabase } from './lib/supabase';
 import {
+  SETTING_LAST_AUTH_USER_ID,
+  clearLocalUserCache,
   extractCloudUserInfo,
   pullCloudToLocal,
   pushLocalToCloud,
@@ -28,6 +30,8 @@ import {
   type CloudUserInfo,
 } from './utils/cloudSync';
 import { BottomNav, type ActiveTab } from './components/BottomNav';
+import { LoginScreen } from './components/LoginScreen';
+import { CalendarSun3DIcon } from './components/Icons3D';
 import { TodayView } from './components/TodayView';
 import { AllPrioritiesView } from './components/AllPrioritiesView';
 import { RutinView } from './components/RutinView';
@@ -70,6 +74,7 @@ export default function App() {
   const [pushEnabled, setPushEnabled] = useState(false);
 
   // Supabase Auth & Hybrid Cloud Sync state
+  const [authLoading, setAuthLoading] = useState<boolean>(isSupabaseConfigured);
   const [cloudUser, setCloudUser] = useState<CloudUserInfo | null>(null);
   const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>('idle');
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -175,6 +180,14 @@ export default function App() {
     isHydratingFromCloudRef.current = true;
 
     try {
+      // Strict per-user local cache isolation if a different Google account signs in on the same device
+      const lastUserEntry = await db.settings.get(SETTING_LAST_AUTH_USER_ID);
+      const lastUserId =
+        typeof lastUserEntry?.value === 'string' ? lastUserEntry.value : null;
+      if (lastUserId && lastUserId !== userInfo.id) {
+        await clearLocalUserCache();
+      }
+
       const pullResult = await pullCloudToLocal(userInfo);
       if (pullResult.hadCloudData) {
         if (pullResult.profileName) {
@@ -187,7 +200,7 @@ export default function App() {
           // Ignore
         }
       } else {
-        // First time this Google account logs in: seamlessly migrate any existing local data to Supabase!
+        // First time this Google account logs in: seamlessly migrate any existing local v1/v2 data to Supabase!
         const existingName = await db.settings.get(SETTING_USER_NAME);
         if (
           (!existingName || typeof existingName.value !== 'string' || !existingName.value.trim()) &&
@@ -199,6 +212,7 @@ export default function App() {
         await pushLocalToCloud(userInfo);
       }
 
+      await db.settings.put({ key: SETTING_LAST_AUTH_USER_ID, value: userInfo.id });
       setSyncStatus('synced');
       setLastSyncedTime(formatLocalTimeString(new Date()));
       cloudReadyRef.current = true;
@@ -215,28 +229,39 @@ export default function App() {
 
   // Subscribe to Supabase Auth session state
   useEffect(() => {
-    if (!supabase) return;
+    if (!supabase) {
+      setAuthLoading(false);
+      return;
+    }
     let active = true;
 
-    supabase.auth.getSession().then(({ data }) => {
-      if (!active) return;
-      if (data.session?.user) {
-        const info = extractCloudUserInfo(data.session.user);
-        setCloudUser(info);
-        void hydrateSessionFromCloud(info);
-      }
-    });
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (!active) return;
+        if (data.session?.user) {
+          const info = extractCloudUserInfo(data.session.user);
+          setCloudUser(info);
+          void hydrateSessionFromCloud(info);
+        }
+      })
+      .finally(() => {
+        if (active) setAuthLoading(false);
+      });
 
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
       if (session?.user) {
         const info = extractCloudUserInfo(session.user);
         setCloudUser(info);
+        setAuthLoading(false);
         if (event === 'SIGNED_IN') {
           void hydrateSessionFromCloud(info);
         }
       } else {
         setCloudUser(null);
+        setUserName('');
+        setAuthLoading(false);
         cloudReadyRef.current = false;
         lastCloudSignatureRef.current = null;
         setSyncStatus('idle');
@@ -481,6 +506,24 @@ export default function App() {
   const closeSheet = () => {
     setSheet((prev) => ({ ...prev, open: false }));
   };
+
+  // Auth Gate: require one-time Google SSO before entering the app when Supabase is configured
+  if (isSupabaseConfigured && authLoading) {
+    return (
+      <div className="min-h-dvh bg-[var(--kala-bg)] text-[var(--kala-text)] flex flex-col items-center justify-center gap-3 p-6">
+        <div className="w-14 h-14 rounded-2xl kala-pill flex items-center justify-center">
+          <CalendarSun3DIcon size={34} />
+        </div>
+        <p className="text-sm font-semibold text-[var(--kala-muted)]">
+          Memuat ruang Kala...
+        </p>
+      </div>
+    );
+  }
+
+  if (isSupabaseConfigured && !cloudUser) {
+    return <LoginScreen />;
+  }
 
   return (
     <div className="min-h-dvh bg-[var(--kala-bg)] text-[var(--kala-text)]">
