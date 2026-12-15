@@ -40,7 +40,7 @@ export function PriorityCard({
   if (item.type === 'note') {
     return (
       <div
-        className={`${surfaceClass} rounded-[20px] relative pl-3.5 pr-2 py-2.5 flex items-center gap-2`}
+        className={`${surfaceClass} rounded-[20px] h-full relative pl-3.5 pr-2 py-2.5 flex items-center gap-2`}
       >
         <div
           className="w-1 absolute left-0 top-3 bottom-3 rounded-r-full"
@@ -115,7 +115,7 @@ export function PriorityCard({
 
   // Task Card with 3D miniature icon + tactile recessed range slider
   return (
-    <div className={`${surfaceClass} rounded-[18px] relative pl-4 pr-4 pt-3.5 pb-2.5`}>
+    <div className={`${surfaceClass} rounded-[18px] h-full flex flex-col justify-between relative pl-4 pr-4 pt-3.5 pb-2.5`}>
       <div
         className="w-1 absolute left-0 top-3 bottom-3 rounded-r-full"
         style={{ backgroundColor: urgency.urgencyColor }}

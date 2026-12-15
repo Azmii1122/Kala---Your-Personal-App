@@ -18,7 +18,6 @@ import {
 import {
   db,
   getScheduleCategory,
-  type DailyVibe,
   type PriorityItem,
   type RecurringSchedule,
 } from '../db';
@@ -33,13 +32,11 @@ import {
   parseTimeToMinutes,
 } from '../utils/date';
 import {
-  VIBE_META,
   activateTodayFreeze,
   computeChillStreak,
   getCourseAbsenceStatus,
   getMostCriticalCourse,
   recordDailyActivity,
-  setTodayVibe,
 } from '../utils/streak';
 import { IosInstallBanner } from './IosInstallBanner';
 import { PriorityCard } from './PriorityCard';
@@ -291,10 +288,6 @@ export function TodayView({
     setOpenMenuId(null);
   };
 
-  const handlePickVibe = async (vibe: DailyVibe) => {
-    await setTodayVibe(vibe, todayStr);
-  };
-
   const handleUseFreeze = async () => {
     await activateTodayFreeze(todayStr);
     onCelebration('Mode Hari Santai aktif! Streak kamu aman hari ini.');
@@ -310,7 +303,6 @@ export function TodayView({
     totalPriorities - MAX_TODAY_PRIORITIES_PREVIEW
   );
 
-  const activeVibeMeta = streak.todayVibe ? VIBE_META[streak.todayVibe] : null;
   const nowMin = getCurrentTimeMinutes(now);
 
   return (
@@ -326,11 +318,9 @@ export function TodayView({
               {cleanName ? `${greeting}, ${cleanName}` : greeting}
             </h1>
             <p className="text-xs md:text-sm text-[var(--kala-muted)] mt-1">
-              {activeVibeMeta
-                ? activeVibeMeta.encouragement
-                : cleanName
-                  ? 'Tetap tenang dan fokus pada agenda terpenting hari ini.'
-                  : 'Atur nama & tema favoritmu di tab Profile.'}
+              {cleanName
+                ? 'Tetap tenang dan fokus pada agenda terpenting hari ini.'
+                : 'Atur nama & tema favoritmu di tab Profile.'}
             </p>
           </div>
         </div>
@@ -345,423 +335,378 @@ export function TodayView({
         </button>
       </header>
 
-      {/* Daily Vibe Micro Check-in (1-tap Mood) */}
-      <div className="px-4 md:px-6 mb-4">
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-          <span className="text-[11px] font-semibold text-[var(--kala-muted)] shrink-0">
-            Vibe hari ini:
-          </span>
-          {(['chill', 'focus', 'tired'] as DailyVibe[]).map((vibeKey) => {
-            const meta = VIBE_META[vibeKey];
-            const isSelected = streak.todayVibe === vibeKey;
-            return (
-              <button
-                key={vibeKey}
-                type="button"
-                onClick={() => handlePickVibe(vibeKey)}
-                className={`min-h-[36px] px-3 rounded-full text-xs font-semibold flex items-center gap-1.5 shrink-0 transition-all active:scale-95 ${
-                  isSelected
-                    ? 'bg-[var(--kala-surface-alt)] border border-[var(--kala-accent)] text-[var(--kala-accent)]'
-                    : 'kala-pill text-[var(--kala-muted)]'
-                }`}
-              >
-                <span aria-hidden="true">{meta.emoji}</span>
-                <span>{meta.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
       {/* iOS Safari Install Banner */}
       <IosInstallBanner />
 
-      {/* Main Responsive Layout: 1-col Mobile, 2-col Bento Dashboard on Desktop/iPad */}
-      <div className="lg:grid lg:grid-cols-12 lg:gap-6 lg:px-6">
-        {/* LEFT COLUMN (7 cols on desktop): Schedule Carousel + Bento Quick-Stats */}
-        <div className="lg:col-span-7 space-y-6">
-          {/* Section 1: Jadwal Hari [Hari] */}
-          <section aria-labelledby="jadwal-hari-ini-heading" className="relative">
-            <div
-              aria-hidden="true"
-              className="kala-ambient-glow absolute -inset-x-2 -top-4 -bottom-6 pointer-events-none"
-            />
+      {/* Clean Vertical Flow: Jadwal -> Quick Stats -> Prioritas */}
+      <div className="space-y-6 md:px-6">
+        {/* Section 1: Jadwal Hari [Hari] */}
+        <section aria-labelledby="jadwal-hari-ini-heading" className="relative">
+          <div
+            aria-hidden="true"
+            className="kala-ambient-glow absolute -inset-x-2 -top-4 -bottom-6 pointer-events-none"
+          />
 
-            <div className="px-4 lg:px-0 mb-3 flex items-end justify-between gap-2 relative z-10">
-              <div>
-                <h2
-                  id="jadwal-hari-ini-heading"
-                  className="text-[18px] font-bold text-[var(--kala-text)] leading-snug"
-                >
-                  Jadwal Hari {DAYS_FULL_ID[todayDow]}
-                </h2>
-                <p className="text-xs sm:text-sm text-[var(--kala-muted)] mt-0.5 tabular-nums">
-                  {formatIndonesianDayMonth(todayStr)} • {agendaCount} Agenda
-                  {urgentCount > 0 ? ` • ${urgentCount} Mendesak` : ''}
-                </p>
-              </div>
-              {agendaCount > 0 && (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--kala-surface-alt)] border border-[var(--kala-accent)]/30 text-[11px] font-bold text-[var(--kala-accent)] shrink-0">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--kala-accent)]" />
-                  Live
-                </span>
-              )}
+          <div className="px-4 md:px-0 mb-3 relative z-10">
+            <h2
+              id="jadwal-hari-ini-heading"
+              className="text-[18px] font-bold text-[var(--kala-text)] leading-snug"
+            >
+              Jadwal Hari {DAYS_FULL_ID[todayDow]}
+            </h2>
+            <p className="text-xs sm:text-sm text-[var(--kala-muted)] mt-0.5 tabular-nums">
+              {formatIndonesianDayMonth(todayStr)} • {agendaCount} Agenda
+              {urgentCount > 0 ? ` • ${urgentCount} Mendesak` : ''}
+            </p>
+          </div>
+
+          {todaySchedules === undefined ? (
+            <div className="px-4 md:px-0">
+              <div className="h-[164px] kala-card rounded-[22px]" />
             </div>
-
-            {todaySchedules === undefined ? (
-              <div className="px-4 lg:px-0">
-                <div className="h-[164px] kala-card rounded-[22px]" />
-              </div>
-            ) : todaySchedules.length === 0 ? (
-              <div className="px-4 lg:px-0 relative z-10">
-                <div className="kala-card rounded-[22px] p-5 flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-bold text-[var(--kala-text)]">
-                      Tidak ada kuliah atau rutinitas hari {DAYS_FULL_ID[todayDow]}
-                    </p>
-                    <p className="text-xs text-[var(--kala-muted)] mt-1">
-                      Tambahkan Mata Kuliah atau Rutinitas lewat tombol +.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={onOpenQuickAdd}
-                    className="min-h-[44px] px-4 rounded-xl kala-pill text-xs font-bold text-[var(--kala-accent)] shrink-0 active:scale-95"
-                  >
-                    + Tambah
-                  </button>
+          ) : todaySchedules.length === 0 ? (
+            <div className="px-4 md:px-0 relative z-10">
+              <div className="kala-card rounded-[22px] p-5 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-bold text-[var(--kala-text)]">
+                    Tidak ada kuliah atau rutinitas hari {DAYS_FULL_ID[todayDow]}
+                  </p>
+                  <p className="text-xs text-[var(--kala-muted)] mt-1">
+                    Tambahkan Mata Kuliah atau Rutinitas lewat tombol +.
+                  </p>
                 </div>
+                <button
+                  type="button"
+                  onClick={onOpenQuickAdd}
+                  className="min-h-[44px] px-4 rounded-xl kala-pill text-xs font-bold text-[var(--kala-accent)] shrink-0 active:scale-95"
+                >
+                  + Tambah
+                </button>
               </div>
-            ) : (
-              <div
-                ref={carouselRef}
-                className="overflow-x-auto flex gap-3 snap-x snap-mandatory no-scrollbar px-4 lg:px-0 pb-2 scroll-px-4 relative z-10"
-              >
-                {todaySchedules.map((schedule, index) => {
-                  const live = getScheduleLiveStatus(
-                    schedule.startTime,
-                    schedule.endTime,
-                    now
-                  );
-                  const category = getScheduleCategory(schedule);
-                  const isCourse = category === 'course';
-                  const absenceStatus = isCourse
-                    ? getCourseAbsenceStatus(schedule, rawAbsences ?? [])
-                    : null;
+            </div>
+          ) : (
+            <div
+              ref={carouselRef}
+              className="overflow-x-auto flex gap-3 snap-x snap-mandatory no-scrollbar px-4 md:px-0 pb-2 scroll-px-4 relative z-10"
+            >
+              {todaySchedules.map((schedule, index) => {
+                const live = getScheduleLiveStatus(
+                  schedule.startTime,
+                  schedule.endTime,
+                  now
+                );
+                const category = getScheduleCategory(schedule);
+                const isCourse = category === 'course';
+                const absenceStatus = isCourse
+                  ? getCourseAbsenceStatus(schedule, rawAbsences ?? [])
+                  : null;
 
-                  const menuKey = `sched-${schedule.id}`;
-                  const isMenuOpen = openMenuId === menuKey;
+                const menuKey = `sched-${schedule.id}`;
+                const isMenuOpen = openMenuId === menuKey;
 
-                  // Live progress bar percentage for active schedule
-                  const startMin = parseTimeToMinutes(schedule.startTime);
-                  const endMin = parseTimeToMinutes(schedule.endTime);
-                  const livePct =
-                    live.state === 'active'
-                      ? Math.min(
-                          100,
-                          Math.max(
-                            6,
-                            Math.round(((nowMin - startMin) / Math.max(1, endMin - startMin)) * 100)
-                          )
+                const startMin = parseTimeToMinutes(schedule.startTime);
+                const endMin = parseTimeToMinutes(schedule.endTime);
+                const livePct =
+                  live.state === 'active'
+                    ? Math.min(
+                        100,
+                        Math.max(
+                          6,
+                          Math.round(((nowMin - startMin) / Math.max(1, endMin - startMin)) * 100)
                         )
-                      : live.state === 'past'
-                        ? 100
-                        : 0;
+                      )
+                    : live.state === 'past'
+                      ? 100
+                      : 0;
 
-                  const isHero = live.state === 'active' || (live.state === 'upcoming' && index === todaySchedules.findIndex((s) => parseTimeToMinutes(s.endTime) > nowMin));
+                const isHero =
+                  live.state === 'active' ||
+                  (live.state === 'upcoming' &&
+                    index ===
+                      todaySchedules.findIndex((s) => parseTimeToMinutes(s.endTime) > nowMin));
 
-                  return (
-                    <div
-                      key={schedule.id}
-                      ref={(el) => {
-                        cardRefs.current[index] = el;
-                      }}
-                      className={`shrink-0 w-[85%] sm:w-[72%] lg:w-[78%] snap-center ${
-                        isHero ? 'kala-card-hero' : 'kala-card'
-                      } rounded-[22px] p-4 relative transition-opacity ${
-                        live.state === 'past' ? 'opacity-60' : ''
-                      }`}
-                    >
-                      {/* Top Row: Live Status + Category Badge + 3D Icon + Menu */}
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span
-                            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold tabular-nums ${
-                              live.state === 'active'
-                                ? 'bg-[var(--kala-accent)] text-[var(--kala-accent-fg)]'
-                                : live.state === 'upcoming'
-                                  ? 'bg-[var(--kala-surface-alt)] text-[var(--kala-accent)] border border-[var(--kala-accent)]/35'
-                                  : 'kala-recessed text-[var(--kala-muted)] border border-[var(--kala-border)]'
-                            }`}
-                          >
-                            {live.state !== 'past' && (
-                              <span
-                                className="w-1.5 h-1.5 rounded-full"
-                                style={{
-                                  backgroundColor:
-                                    live.state === 'active'
-                                      ? 'var(--kala-accent-fg)'
-                                      : 'var(--kala-accent)',
-                                }}
-                              />
-                            )}
-                            {live.label}
-                          </span>
-
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full kala-recessed border border-[var(--kala-border)] text-[11px] font-semibold text-[var(--kala-muted)]">
-                            {isCourse ? (
-                              <>
-                                <BookOpen className="w-3 h-3 text-[var(--kala-accent)]" />
-                                <span>Matkul</span>
-                              </>
-                            ) : (
-                              <>
-                                <Repeat className="w-3 h-3 text-[var(--kala-accent)]" />
-                                <span>Rutin</span>
-                              </>
-                            )}
-                          </span>
-                        </div>
-
-                        <div className="flex items-start gap-1 shrink-0">
-                          {isHero && (
-                            <div className="-mt-1">
-                              {isCourse ? (
-                                <CourseBookClock3DIcon size={44} />
-                              ) : (
-                                <RoutineSpark3DIcon size={44} />
-                              )}
-                            </div>
-                          )}
-
-                          <div className="relative">
-                            <button
-                              type="button"
-                              aria-label={`Menu untuk ${schedule.title}`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setOpenMenuId(isMenuOpen ? null : menuKey);
+                return (
+                  <div
+                    key={schedule.id}
+                    ref={(el) => {
+                      cardRefs.current[index] = el;
+                    }}
+                    className={`shrink-0 w-[85%] sm:w-[68%] md:w-[340px] snap-center ${
+                      isHero ? 'kala-card-hero' : 'kala-card'
+                    } rounded-[22px] p-4 relative transition-opacity ${
+                      live.state === 'past' ? 'opacity-60' : ''
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold tabular-nums ${
+                            live.state === 'active'
+                              ? 'bg-[var(--kala-accent)] text-[var(--kala-accent-fg)]'
+                              : live.state === 'upcoming'
+                                ? 'bg-[var(--kala-surface-alt)] text-[var(--kala-accent)] border border-[var(--kala-accent)]/35'
+                                : 'kala-recessed text-[var(--kala-muted)] border border-[var(--kala-border)]'
+                          }`}
+                        >
+                          {live.state !== 'past' && (
+                            <span
+                              className="w-1.5 h-1.5 rounded-full"
+                              style={{
+                                backgroundColor:
+                                  live.state === 'active'
+                                    ? 'var(--kala-accent-fg)'
+                                    : 'var(--kala-accent)',
                               }}
-                              className="min-w-[44px] min-h-[44px] -mr-2 -mt-2 flex items-center justify-center rounded-xl text-[var(--kala-muted)] active:text-[var(--kala-text)]"
-                            >
-                              <MoreHorizontal className="w-5 h-5" />
-                            </button>
+                            />
+                          )}
+                          {live.label}
+                        </span>
 
-                            {isMenuOpen && (
-                              <div
-                                onClick={(e) => e.stopPropagation()}
-                                className="absolute right-0 top-9 z-30 w-56 kala-card rounded-2xl overflow-hidden"
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() => handleSkipToday(schedule)}
-                                  className="w-full min-h-[44px] px-3.5 text-left text-sm text-[var(--kala-text)] flex items-center gap-2.5 active:bg-[var(--kala-surface-alt)] border-b border-[var(--kala-border)]"
-                                >
-                                  <CalendarOff
-                                    className="w-4 h-4 shrink-0"
-                                    style={{ color: 'var(--kala-warning)' }}
-                                  />
-                                  <span>
-                                    {isCourse ? 'Kelas libur hari ini' : 'Liburkan hari ini'}
-                                  </span>
-                                </button>
-
-                                {isCourse && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleMarkAbsentToday(schedule)}
-                                    className="w-full min-h-[44px] px-3.5 text-left text-sm flex items-center gap-2.5 active:bg-[var(--kala-surface-alt)] border-b border-[var(--kala-border)]"
-                                    style={{ color: 'var(--kala-urgent)' }}
-                                  >
-                                    <UserX className="w-4 h-4 shrink-0" />
-                                    <span>Catat Tidak Hadir</span>
-                                  </button>
-                                )}
-
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setOpenMenuId(null);
-                                    onEditSchedule(schedule);
-                                  }}
-                                  className="w-full min-h-[44px] px-3.5 text-left text-sm text-[var(--kala-text)] flex items-center gap-2.5 active:bg-[var(--kala-surface-alt)] border-b border-[var(--kala-border)]"
-                                >
-                                  <Pencil className="w-4 h-4 text-[var(--kala-accent)] shrink-0" />
-                                  <span>Edit</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteSchedule(schedule.id)}
-                                  className="w-full min-h-[44px] px-3.5 text-left text-sm flex items-center gap-2.5 active:bg-[var(--kala-surface-alt)]"
-                                  style={{ color: 'var(--kala-urgent)' }}
-                                >
-                                  <Trash2 className="w-4 h-4 shrink-0" />
-                                  <span>Hapus</span>
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Middle: Title, Large Time, Location & Course Quota */}
-                      <h3 className="text-[20px] font-bold text-[var(--kala-text)] leading-snug mt-2 pr-2">
-                        {schedule.title}
-                      </h3>
-
-                      <div className="flex items-center gap-1.5 mt-1 text-[19px] font-bold text-[var(--kala-accent)] tabular-nums">
-                        <Clock className="w-4 h-4 shrink-0 opacity-80" />
-                        <span>
-                          {schedule.startTime} — {schedule.endTime}
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full kala-recessed border border-[var(--kala-border)] text-[11px] font-semibold text-[var(--kala-muted)]">
+                          {isCourse ? (
+                            <>
+                              <BookOpen className="w-3 h-3 text-[var(--kala-accent)]" />
+                              <span>Matkul</span>
+                            </>
+                          ) : (
+                            <>
+                              <Repeat className="w-3 h-3 text-[var(--kala-accent)]" />
+                              <span>Rutin</span>
+                            </>
+                          )}
                         </span>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-xs text-[var(--kala-muted)]">
-                        {schedule.location && (
-                          <span className="flex items-center gap-1 truncate">
-                            <MapPin className="w-3.5 h-3.5 shrink-0" />
-                            <span className="truncate">{schedule.location}</span>
-                          </span>
-                        )}
-                        {absenceStatus && (
-                          <span
-                            className="font-semibold tabular-nums"
-                            style={{
-                              color:
-                                absenceStatus.level === 'danger'
-                                  ? 'var(--kala-urgent)'
-                                  : absenceStatus.level === 'warning'
-                                    ? 'var(--kala-warning)'
-                                    : 'var(--kala-safe)',
-                            }}
-                          >
-                            Absen {absenceStatus.used}/{absenceStatus.max} ({absenceStatus.label})
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Live Tactile Progress Bar along bottom edge */}
-                      {live.state === 'active' && (
-                        <div className="mt-3 pt-1">
-                          <div className="w-full h-2 rounded-full kala-recessed overflow-hidden">
-                            <div
-                              className="h-full rounded-full kala-progress-fill"
-                              style={{ width: `${livePct}%` }}
-                            />
+                      <div className="flex items-start gap-1 shrink-0">
+                        {isHero && (
+                          <div className="-mt-1">
+                            {isCourse ? (
+                              <CourseBookClock3DIcon size={44} />
+                            ) : (
+                              <RoutineSpark3DIcon size={44} />
+                            )}
                           </div>
+                        )}
+
+                        <div className="relative">
+                          <button
+                            type="button"
+                            aria-label={`Menu untuk ${schedule.title}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setOpenMenuId(isMenuOpen ? null : menuKey);
+                            }}
+                            className="min-w-[44px] min-h-[44px] -mr-2 -mt-2 flex items-center justify-center rounded-xl text-[var(--kala-muted)] active:text-[var(--kala-text)]"
+                          >
+                            <MoreHorizontal className="w-5 h-5" />
+                          </button>
+
+                          {isMenuOpen && (
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className="absolute right-0 top-9 z-30 w-56 kala-card rounded-2xl overflow-hidden"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => handleSkipToday(schedule)}
+                                className="w-full min-h-[44px] px-3.5 text-left text-sm text-[var(--kala-text)] flex items-center gap-2.5 active:bg-[var(--kala-surface-alt)] border-b border-[var(--kala-border)]"
+                              >
+                                <CalendarOff
+                                  className="w-4 h-4 shrink-0"
+                                  style={{ color: 'var(--kala-warning)' }}
+                                />
+                                <span>
+                                  {isCourse ? 'Kelas libur hari ini' : 'Liburkan hari ini'}
+                                </span>
+                              </button>
+
+                              {isCourse && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleMarkAbsentToday(schedule)}
+                                  className="w-full min-h-[44px] px-3.5 text-left text-sm flex items-center gap-2.5 active:bg-[var(--kala-surface-alt)] border-b border-[var(--kala-border)]"
+                                  style={{ color: 'var(--kala-urgent)' }}
+                                >
+                                  <UserX className="w-4 h-4 shrink-0" />
+                                  <span>Catat Tidak Hadir</span>
+                                </button>
+                              )}
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenMenuId(null);
+                                  onEditSchedule(schedule);
+                                }}
+                                className="w-full min-h-[44px] px-3.5 text-left text-sm text-[var(--kala-text)] flex items-center gap-2.5 active:bg-[var(--kala-surface-alt)] border-b border-[var(--kala-border)]"
+                              >
+                                <Pencil className="w-4 h-4 text-[var(--kala-accent)] shrink-0" />
+                                <span>Edit</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteSchedule(schedule.id)}
+                                className="w-full min-h-[44px] px-3.5 text-left text-sm flex items-center gap-2.5 active:bg-[var(--kala-surface-alt)]"
+                                style={{ color: 'var(--kala-urgent)' }}
+                              >
+                                <Trash2 className="w-4 h-4 shrink-0" />
+                                <span>Hapus</span>
+                              </button>
+                            </div>
+                          )}
                         </div>
+                      </div>
+                    </div>
+
+                    <h3 className="text-[20px] font-bold text-[var(--kala-text)] leading-snug mt-2 pr-2">
+                      {schedule.title}
+                    </h3>
+
+                    <div className="flex items-center gap-1.5 mt-1 text-[19px] font-bold text-[var(--kala-accent)] tabular-nums">
+                      <Clock className="w-4 h-4 shrink-0 opacity-80" />
+                      <span>
+                        {schedule.startTime} — {schedule.endTime}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-xs text-[var(--kala-muted)]">
+                      {schedule.location && (
+                        <span className="flex items-center gap-1 truncate">
+                          <MapPin className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">{schedule.location}</span>
+                        </span>
+                      )}
+                      {absenceStatus && (
+                        <span
+                          className="font-semibold tabular-nums"
+                          style={{
+                            color:
+                              absenceStatus.level === 'danger'
+                                ? 'var(--kala-urgent)'
+                                : absenceStatus.level === 'warning'
+                                  ? 'var(--kala-warning)'
+                                  : 'var(--kala-safe)',
+                          }}
+                        >
+                          Absen {absenceStatus.used}/{absenceStatus.max} ({absenceStatus.label})
+                        </span>
                       )}
                     </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
 
-          {/* Section 2: Bento Quick-Stats Strip (Chill Streak + Active Tasks + Course Absence Alert) */}
-          <section
-            aria-label="Ringkasan Produktivitas & Mood"
-            className="px-4 lg:px-0 grid grid-cols-2 sm:grid-cols-3 gap-3"
-          >
-            {/* Chill Streak Card */}
-            <div className="kala-card rounded-[18px] p-3.5 flex flex-col justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <StreakFlame3DIcon size={32} />
-                <div className="min-w-0">
-                  <p className="text-[15px] font-bold text-[var(--kala-text)] tabular-nums leading-tight">
-                    {streak.currentStreak} Hari
-                  </p>
-                  <p className="text-[11px] text-[var(--kala-muted)] truncate">
-                    {streak.todayFrozen
-                      ? 'Mode Santai aktif'
-                      : streak.todayActive
-                        ? 'Streak terjaga'
-                        : 'Chill Streak'}
-                  </p>
-                </div>
-              </div>
-
-              {!streak.todayActive && !streak.todayFrozen && !streak.freezeUsedThisWeek && (
-                <button
-                  type="button"
-                  onClick={handleUseFreeze}
-                  className="min-h-[34px] px-2.5 rounded-xl kala-recessed border border-[var(--kala-border)] text-[11px] font-semibold text-[var(--kala-accent)] flex items-center justify-center gap-1 active:scale-95"
-                >
-                  <Snowflake className="w-3 h-3" />
-                  <span>Hari Santai (1×/mg)</span>
-                </button>
-              )}
+                    {live.state === 'active' && (
+                      <div className="mt-3 pt-1">
+                        <div className="w-full h-2 rounded-full kala-recessed overflow-hidden">
+                          <div
+                            className="h-full rounded-full kala-progress-fill"
+                            style={{ width: `${livePct}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
+          )}
+        </section>
 
-            {/* Active Tasks & Avg Progress Card */}
-            <button
-              type="button"
-              onClick={onOpenAllPriorities}
-              className="kala-card rounded-[18px] p-3.5 flex items-center gap-2.5 text-left active:scale-[0.98] transition-transform"
-            >
-              <TargetCheck3DIcon size={32} />
+        {/* Section 2: Bento Quick-Stats Strip */}
+        <section
+          aria-label="Ringkasan Produktivitas"
+          className="px-4 md:px-0 grid grid-cols-2 sm:grid-cols-3 gap-3"
+        >
+          <div className="kala-card rounded-[18px] p-3.5 flex flex-col justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <StreakFlame3DIcon size={32} />
               <div className="min-w-0">
                 <p className="text-[15px] font-bold text-[var(--kala-text)] tabular-nums leading-tight">
-                  {taskStats.activeTasks} Tugas
+                  {streak.currentStreak} Hari
                 </p>
-                <p className="text-[11px] text-[var(--kala-muted)] tabular-nums truncate">
-                  {taskStats.totalTasks > 0
-                    ? `Rata-rata ${taskStats.avgProgress}%`
-                    : 'Semua beres'}
+                <p className="text-[11px] text-[var(--kala-muted)] truncate">
+                  {streak.todayFrozen
+                    ? 'Mode Santai aktif'
+                    : streak.todayActive
+                      ? 'Streak terjaga'
+                      : 'Chill Streak'}
                 </p>
               </div>
-            </button>
+            </div>
 
-            {/* Course Absence Guard Card (spans 2 cols on mobile if present, 1 col on sm+) */}
-            <button
-              type="button"
-              onClick={onOpenRutin}
-              className="col-span-2 sm:col-span-1 kala-card rounded-[18px] p-3.5 flex items-center justify-between sm:justify-start gap-2.5 text-left active:scale-[0.98] transition-transform"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div
-                  className="w-8 h-8 rounded-[9px] shrink-0 flex items-center justify-center border"
-                  style={{
-                    backgroundColor: 'var(--kala-recessed)',
-                    borderColor:
-                      criticalCourse?.status.level === 'danger'
-                        ? 'var(--kala-urgent)'
-                        : criticalCourse?.status.level === 'warning'
-                          ? 'var(--kala-warning)'
-                          : 'var(--kala-border)',
-                    color:
-                      criticalCourse?.status.level === 'danger'
-                        ? 'var(--kala-urgent)'
-                        : criticalCourse?.status.level === 'warning'
-                          ? 'var(--kala-warning)'
-                          : 'var(--kala-accent)',
-                  }}
-                >
-                  <ShieldAlert className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[14px] font-bold text-[var(--kala-text)] truncate leading-tight">
-                    {criticalCourse
-                      ? `Absen ${criticalCourse.status.used}/${criticalCourse.status.max}`
-                      : 'Tracker Absen'}
-                  </p>
-                  <p className="text-[11px] text-[var(--kala-muted)] truncate">
-                    {criticalCourse
-                      ? criticalCourse.schedule.title
-                      : 'Tambah Matkul dulu'}
-                  </p>
-                </div>
+            {!streak.todayActive && !streak.todayFrozen && !streak.freezeUsedThisWeek && (
+              <button
+                type="button"
+                onClick={handleUseFreeze}
+                className="min-h-[34px] px-2.5 rounded-xl kala-recessed border border-[var(--kala-border)] text-[11px] font-semibold text-[var(--kala-accent)] flex items-center justify-center gap-1 active:scale-95"
+              >
+                <Snowflake className="w-3 h-3" />
+                <span>Hari Santai (1×/mg)</span>
+              </button>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={onOpenAllPriorities}
+            className="kala-card rounded-[18px] p-3.5 flex items-center gap-2.5 text-left active:scale-[0.98] transition-transform"
+          >
+            <TargetCheck3DIcon size={32} />
+            <div className="min-w-0">
+              <p className="text-[15px] font-bold text-[var(--kala-text)] tabular-nums leading-tight">
+                {taskStats.activeTasks} Tugas
+              </p>
+              <p className="text-[11px] text-[var(--kala-muted)] tabular-nums truncate">
+                {taskStats.totalTasks > 0
+                  ? `Rata-rata ${taskStats.avgProgress}%`
+                  : 'Semua beres'}
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenRutin}
+            className="col-span-2 sm:col-span-1 kala-card rounded-[18px] p-3.5 flex items-center justify-between sm:justify-start gap-2.5 text-left active:scale-[0.98] transition-transform"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div
+                className="w-8 h-8 rounded-[9px] shrink-0 flex items-center justify-center border"
+                style={{
+                  backgroundColor: 'var(--kala-recessed)',
+                  borderColor:
+                    criticalCourse?.status.level === 'danger'
+                      ? 'var(--kala-urgent)'
+                      : criticalCourse?.status.level === 'warning'
+                        ? 'var(--kala-warning)'
+                        : 'var(--kala-border)',
+                  color:
+                    criticalCourse?.status.level === 'danger'
+                      ? 'var(--kala-urgent)'
+                      : criticalCourse?.status.level === 'warning'
+                        ? 'var(--kala-warning)'
+                        : 'var(--kala-accent)',
+                }}
+              >
+                <ShieldAlert className="w-4 h-4" />
               </div>
-              <ChevronRight className="w-4 h-4 text-[var(--kala-muted)] sm:hidden shrink-0" />
-            </button>
-          </section>
-        </div>
+              <div className="min-w-0">
+                <p className="text-[14px] font-bold text-[var(--kala-text)] truncate leading-tight">
+                  {criticalCourse
+                    ? `Absen ${criticalCourse.status.used}/${criticalCourse.status.max}`
+                    : 'Tracker Absen'}
+                </p>
+                <p className="text-[11px] text-[var(--kala-muted)] truncate">
+                  {criticalCourse
+                    ? criticalCourse.schedule.title
+                    : 'Tambah Matkul dulu'}
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[var(--kala-muted)] sm:hidden shrink-0" />
+          </button>
+        </section>
 
-        {/* RIGHT COLUMN (5 cols on desktop): Prioritas Terdekat */}
-        <section
-          aria-labelledby="prioritas-heading"
-          className="px-4 lg:px-0 mt-6 lg:mt-0 lg:col-span-5"
-        >
+        {/* Section 3: Prioritas Terdekat (Cleanly below Schedule & Quick-Stats) */}
+        <section aria-labelledby="prioritas-heading" className="px-4 md:px-0">
           <div className="flex items-center justify-between gap-2 mb-3">
             <div className="flex items-center gap-2">
               <h2
@@ -804,27 +749,29 @@ export function TodayView({
             </div>
           ) : (
             <div className="space-y-3">
-              {previewPriorities.map((item) => {
-                const menuKey = `prio-${item.id}`;
-                return (
-                  <PriorityCard
-                    key={item.id}
-                    item={item}
-                    todayStr={todayStr}
-                    isMenuOpen={openMenuId === menuKey}
-                    onToggleMenu={() =>
-                      setOpenMenuId(openMenuId === menuKey ? null : menuKey)
-                    }
-                    onEdit={(target) => {
-                      setOpenMenuId(null);
-                      onEditPriority(target);
-                    }}
-                    onDelete={handleDeletePriority}
-                    onProgressChange={handleProgressChange}
-                    onCheckNote={handleCheckNote}
-                  />
-                );
-              })}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-stretch">
+                {previewPriorities.map((item) => {
+                  const menuKey = `prio-${item.id}`;
+                  return (
+                    <PriorityCard
+                      key={item.id}
+                      item={item}
+                      todayStr={todayStr}
+                      isMenuOpen={openMenuId === menuKey}
+                      onToggleMenu={() =>
+                        setOpenMenuId(openMenuId === menuKey ? null : menuKey)
+                      }
+                      onEdit={(target) => {
+                        setOpenMenuId(null);
+                        onEditPriority(target);
+                      }}
+                      onDelete={handleDeletePriority}
+                      onProgressChange={handleProgressChange}
+                      onCheckNote={handleCheckNote}
+                    />
+                  );
+                })}
+              </div>
 
               {remainingPrioritiesCount > 0 && (
                 <button

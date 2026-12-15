@@ -306,7 +306,7 @@ export function RutinView({
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
             {daySchedules.map((schedule) => {
               const category = getScheduleCategory(schedule);
               const isCourse = category === 'course';
@@ -332,7 +332,7 @@ export function RutinView({
               return (
                 <div
                   key={schedule.id}
-                  className="kala-card rounded-[20px] p-4 flex flex-col gap-3"
+                  className="kala-card rounded-[20px] p-4 h-full min-h-[212px] flex flex-col gap-3"
                 >
                   {/* Top Header */}
                   <div className="flex items-start justify-between gap-2">
@@ -491,8 +491,8 @@ export function RutinView({
                     </div>
                   )}
 
-                  {/* Bottom Action Row: Record Absence (for Course) + Skip Holiday */}
-                  <div className="pt-2 border-t border-[var(--kala-border)] flex flex-wrap items-center gap-2">
+                  {/* Bottom Action Row: anchored cleanly at card bottom for consistent height */}
+                  <div className="mt-auto pt-3 border-t border-[var(--kala-border)] flex flex-wrap items-center gap-2">
                     {isCourse && (
                       <button
                         type="button"
